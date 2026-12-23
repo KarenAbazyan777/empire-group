@@ -1,0 +1,235 @@
+@import "tailwindcss";
+
+/* Small screens: a phone held upright, and a phone on its side. */
+@custom-variant phone (@media (orientation: portrait) and (width < 40rem));
+@custom-variant phone-flat (@media (orientation: landscape) and (height < 30rem));
+
+@theme {
+  /* The page, the panels and the main buttons. */
+  --color-table: #e9ebe6;
+  --color-glow: #ffffff;
+  --color-field: #b5dab9;
+  --color-globe: #cbe7cd;
+  --color-panel: #ffffff;
+  --color-line: #5c645a;
+  --color-text: #1d1f1c;
+  --color-accent: #a8161e;
+  --color-action: #d3202a;
+  --color-action-dark: #8a1118;
+  --color-on-action: #ffffff;
+
+  --color-frame: #1d1f1c;
+  --color-tile: #f1faf1;
+  --color-tile-dark: #e0f2e1;
+  --color-ink: #26241f;
+  --color-brass: #cf9a3a;
+  --color-brass-light: #f3d592;
+  --color-paper: #faf5ea;
+  --color-paper-dark: #ebe1cd;
+
+  --color-group-brown: #955436;
+  --color-group-light-blue: #6cc5f0;
+  --color-group-pink: #d93a96;
+  --color-group-orange: #f7941d;
+  --color-group-red: #e0212b;
+  --color-group-yellow: #fbe122;
+  --color-group-green: #1fa355;
+  --color-group-dark-blue: #0a66b0;
+
+  /* Darker versions for the pictures, which need 3:1 contrast on a light tile. */
+  --color-art-light-blue: #0f6690;
+  --color-art-orange: #b04a00;
+  --color-art-yellow: #806200;
+  --color-art-green: #0c7437;
+
+  /* The two decks of cards. */
+  --color-card-fortune: #f9a13a;
+  --color-card-treasury: #ffe17a;
+}
+
+@theme inline {
+  --font-sans: var(--font-manrope), var(--font-sans-armenian), sans-serif;
+  --font-display: var(--font-playfair), var(--font-serif-armenian), serif;
+}
+
+body {
+  background: var(--color-table);
+  color: var(--color-text);
+  font-family: var(--font-manrope), var(--font-sans-armenian), sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brass);
+  outline-offset: 2px;
+}
+
+/* The table around the board. */
+.table-surface {
+  background:
+    radial-gradient(90% 80% at 50% 0%, var(--color-glow), transparent), var(--color-table);
+}
+
+.board-frame {
+  background: var(--color-frame);
+  box-shadow:
+    0 1rem 2rem rgb(0 0 0 / 0.3),
+    inset 0 0 0 1px rgb(255 255 255 / 0.35);
+}
+
+.tile {
+  background: linear-gradient(160deg, var(--color-tile), var(--color-tile-dark));
+}
+
+/* The openings in the pictures show the colour of the tile. */
+.tile .fill-paper {
+  fill: var(--color-tile);
+}
+
+/* The parts of a picture that stand behind stay clearly visible. */
+.tile svg [opacity]:not(.fill-paper) {
+  opacity: 0.65;
+}
+
+/* A dark line around the colour bar and the owner's line. */
+.tile-bar {
+  box-shadow: 0 0 0 max(1px, 0.2cqw) var(--color-frame);
+}
+
+.houses {
+  /* A white edge, so that they stand out on every group colour. */
+  filter: drop-shadow(0 0 0.1cqw #fff) drop-shadow(0 0 0.1cqw #fff) drop-shadow(0 0 0.1cqw #fff);
+}
+
+.house {
+  clip-path: polygon(50% 0, 100% 42%, 100% 100%, 0 100%, 0 42%);
+}
+
+/* ---------- 3D dice ---------- */
+
+.die-scene {
+  --die: 2.25rem;
+  width: var(--die);
+  height: var(--die);
+  perspective: 30rem;
+}
+
+@container (width < 21rem) {
+  .die-scene {
+    --die: 1.6rem;
+  }
+}
+
+@container (width >= 36rem) {
+  .die-scene {
+    --die: 3.75rem;
+  }
+}
+
+.die-throw,
+.die-cube {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+/* A small tilt, so that three sides of a resting die are visible. */
+.die-throw {
+  transform: translate3d(0, 0, 0) rotateX(-16deg) rotateY(18deg);
+}
+
+.die-cube {
+  transform: rotateX(var(--turn-x)) rotateY(var(--turn-y)) rotateZ(0deg);
+}
+
+.die-side {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 12%;
+  border-radius: 14%;
+  background: linear-gradient(135deg, #ffffff, #d9d4c9);
+  box-shadow: inset 0 0 calc(var(--die) / 8) rgb(0 0 0 / 0.25);
+}
+
+.die-dot {
+  margin: auto;
+  width: 72%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #57534e, #0c0a09 70%);
+}
+
+.die-throw.is-rolling {
+  animation: die-throw 1.2s cubic-bezier(0.3, 0.1, 0.4, 1) backwards;
+}
+
+.is-rolling .die-cube {
+  animation: die-spin 1.2s cubic-bezier(0.15, 0.6, 0.3, 1) backwards;
+}
+
+/* Flies in and bounces twice. */
+@keyframes die-throw {
+  0% {
+    transform: translate3d(-140%, -120%, 6rem) rotateX(-16deg) rotateY(18deg);
+  }
+  45% {
+    transform: translate3d(-20%, 12%, 0) rotateX(-16deg) rotateY(18deg);
+  }
+  65% {
+    transform: translate3d(-6%, -45%, 2rem) rotateX(-16deg) rotateY(18deg);
+  }
+  82% {
+    transform: translate3d(0, 4%, 0) rotateX(-16deg) rotateY(18deg);
+  }
+  91% {
+    transform: translate3d(0, -10%, 0.4rem) rotateX(-16deg) rotateY(18deg);
+  }
+}
+
+@keyframes die-spin {
+  from {
+    transform: rotateX(-900deg) rotateY(-720deg) rotateZ(540deg);
+  }
+}
+
+/* ---------- 3D pieces ---------- */
+
+.piece {
+  transition:
+    left 0.2s linear,
+    top 0.2s linear;
+}
+
+.piece-body {
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 0 0.12cqw #fff) drop-shadow(0 0 0.12cqw #fff)
+    drop-shadow(0 0.3cqw 0.3cqw rgb(0 0 0 / 0.6));
+}
+
+.piece-body.is-hopping {
+  animation: piece-hop 0.2s ease-in-out;
+}
+
+.piece-shadow {
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.5), transparent);
+}
+
+@keyframes piece-hop {
+  50% {
+    transform: translateY(-3.2cqw) scale(1.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .die-throw.is-rolling,
+  .is-rolling .die-cube,
+  .piece-body.is-hopping {
+    animation: none;
+  }
+
+  .piece {
+    transition: none;
+  }
+}
