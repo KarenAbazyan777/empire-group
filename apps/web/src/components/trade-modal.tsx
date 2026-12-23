@@ -50,11 +50,12 @@ export function TradeModal({ game, onClose }: { game: GameState; onClose: () => 
           ))}
         </select>
       </label>
-      <div className="my-3 grid grid-cols-2 gap-3">
+      <div className="my-3 grid grid-cols-2 gap-3 phone-flat:my-1">
         <SideEditor game={game} player={from} title={t.trade.youGive} side={give} onChange={setGive} />
         <SideEditor game={game} player={to} title={t.trade.youGet} side={take} onChange={setTake} />
       </div>
-      <div className="flex items-center gap-2">
+      {/* Stays in view when the list of cities is long. */}
+      <div className="sticky bottom-0 flex items-center gap-2 bg-paper py-1.5 phone-flat:py-1">
         <Button
           disabled={reason !== null}
           onClick={() => {
@@ -83,7 +84,7 @@ function SideEditor({ game, player, title, side, onChange }: SideEditorProps) {
   const tiles = getOwnedTiles(game, player);
 
   return (
-    <fieldset className="min-w-0 space-y-1.5 text-sm">
+    <fieldset className="min-w-0 space-y-1.5 text-sm phone:space-y-1 phone:text-xs">
       <legend className="font-semibold">{title}</legend>
       <label className="block">
         {t.trade.cash(cash)}
@@ -107,31 +108,33 @@ function SideEditor({ game, player, title, side, onChange }: SideEditorProps) {
           {t.trade.jailCard}
         </label>
       )}
-      {tiles.map((index) => {
-        const tile = getTile(index);
-        return (
-          <label key={index} className="flex items-center gap-1.5">
-            <input
-              type="checkbox"
-              checked={side.tiles.includes(index)}
-              disabled={hasBuildingsInGroup(game, index)}
-              onChange={(event) =>
-                onChange({
-                  ...side,
-                  tiles: event.target.checked
-                    ? [...side.tiles, index]
-                    : side.tiles.filter((other) => other !== index),
-                })
-              }
-            />
-            <span
-              aria-hidden
-              className={`size-2.5 shrink-0 rounded-xs ${getTileBackground(tile)}`}
-            />
-            <span className="truncate">{getTileName(t, index)}</span>
-          </label>
-        );
-      })}
+      <div className="space-y-1.5 phone:space-y-1 phone-flat:grid phone-flat:grid-cols-2 phone-flat:gap-x-2 phone-flat:space-y-0">
+        {tiles.map((index) => {
+          const tile = getTile(index);
+          return (
+            <label key={index} className="flex min-w-0 items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={side.tiles.includes(index)}
+                disabled={hasBuildingsInGroup(game, index)}
+                onChange={(event) =>
+                  onChange({
+                    ...side,
+                    tiles: event.target.checked
+                      ? [...side.tiles, index]
+                      : side.tiles.filter((other) => other !== index),
+                  })
+                }
+              />
+              <span
+                aria-hidden
+                className={`size-2.5 shrink-0 rounded-xs ${getTileBackground(tile)}`}
+              />
+              <span className="truncate">{getTileName(t, index)}</span>
+            </label>
+          );
+        })}
+      </div>
     </fieldset>
   );
 }

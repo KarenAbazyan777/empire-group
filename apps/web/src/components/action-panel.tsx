@@ -40,13 +40,13 @@ export function ActionPanel({ game, roll, showsCard, onTrade }: ActionPanelProps
   const hasLongText = card !== null || game.debts.length > 0 || player.jailTurns !== null;
 
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-1.5 p-1.5 text-center text-xs font-semibold @xl:gap-3 @xl:text-base">
-      <p className="flex items-center gap-1.5 rounded-full border-2 border-line bg-panel px-3 font-display text-base font-black lining-nums shadow-md @xl:px-5 @xl:py-1 @xl:text-3xl">
+    <div className="flex min-h-full flex-col items-center justify-center gap-1.5 p-1.5 text-center text-xs font-semibold @max-[21rem]:gap-[1.9cqw] @max-[21rem]:p-[1.6cqw] @max-[21rem]:text-[3.9cqw] @xl:gap-3 @xl:text-base">
+      <p className="flex max-w-full items-center gap-1.5 rounded-full border-2 border-line bg-panel px-3 font-display text-base font-black lining-nums shadow-md @max-[21rem]:px-[3.5cqw] @max-[21rem]:text-[5cqw] @xl:px-5 @xl:py-1 @xl:text-3xl">
         <span
           aria-hidden
-          className={`size-3 rounded-full ring-2 ring-white @xl:size-4 ${PLAYER_COLORS[actor]}`}
+          className={`size-3 shrink-0 rounded-full @max-[21rem]:size-[3.5cqw] ring-2 ring-white @xl:size-4 ${PLAYER_COLORS[actor]}`}
         />
-        {player.name}
+        <span className="min-w-0 truncate">{player.name}</span>
         <span className="font-sans text-[0.85em] font-extrabold text-accent">${player.cash}</span>
       </p>
       {dice && game.phase !== "over" && (
@@ -56,7 +56,7 @@ export function ActionPanel({ game, roll, showsCard, onTrade }: ActionPanelProps
         </div>
       )}
       {card && (
-        <p className={`max-w-sm rounded-lg border-2 border-ink px-2 py-1 font-bold text-ink shadow-lg @max-[21rem]:px-1 @max-[21rem]:py-0.5 @max-[21rem]:leading-tight @max-[21rem]:font-semibold @xl:px-4 @xl:py-3 ${card.deck === "fortune" ? "bg-card-fortune" : "bg-card-treasury"}`}>
+        <p className={`max-w-sm rounded-lg border-2 border-ink px-2 py-1 font-bold text-ink shadow-lg @max-[21rem]:px-[1.3cqw] @max-[21rem]:py-[0.6cqw] @max-[21rem]:leading-tight @max-[21rem]:font-semibold @xl:px-4 @xl:py-3 ${card.deck === "fortune" ? "bg-card-fortune" : "bg-card-treasury"}`}>
           {getCardText(t, card.deck, card.card)}
         </p>
       )}
@@ -123,7 +123,7 @@ function Actions({ game, onTrade }: { game: GameState; onTrade: () => void }) {
           <br />
           {bidder === null ? t.status.noBids : t.status.highestBid(game.players[bidder]!.name, bid)}
         </p>
-        <div className="flex flex-wrap justify-center gap-1.5">
+        <div className="flex flex-wrap justify-center gap-1.5 @max-[21rem]:gap-[1.9cqw]">
           {BID_STEPS.map((step) => (
             <Button
               key={step}
@@ -148,7 +148,7 @@ function Actions({ game, onTrade }: { game: GameState; onTrade: () => void }) {
         <p>
           {t.status.forSale} · <b>{getTileName(t, player.position)}</b>
         </p>
-        <div className="flex flex-wrap justify-center gap-1.5">
+        <div className="flex flex-wrap justify-center gap-1.5 @max-[21rem]:gap-[1.9cqw]">
           <Button disabled={player.cash < tile.price} onClick={() => act({ type: "buy" })}>
             {t.actions.buyFor(tile.price)}
           </Button>
@@ -162,7 +162,7 @@ function Actions({ game, onTrade }: { game: GameState; onTrade: () => void }) {
 
   if (game.phase === "end") {
     return (
-      <div className="flex gap-1.5">
+      <div className="flex gap-1.5 @max-[21rem]:gap-[1.9cqw]">
         <Button onClick={() => act({ type: "endTurn" })}>{t.actions.endTurn}</Button>
         {tradeButton}
       </div>
@@ -174,7 +174,7 @@ function Actions({ game, onTrade }: { game: GameState; onTrade: () => void }) {
     <>
       {isInJail && <p>{t.status.inJail}</p>}
       {game.rollsAgain && <p>{t.status.rollAgain}</p>}
-      <div className="flex flex-wrap justify-center gap-1.5">
+      <div className="flex flex-wrap justify-center gap-1.5 @max-[21rem]:gap-[1.9cqw]">
         <Button onClick={startRoll}>{t.actions.roll}</Button>
         {isInJail && (
           <Button

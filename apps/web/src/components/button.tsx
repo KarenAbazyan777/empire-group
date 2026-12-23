@@ -16,7 +16,7 @@ export function Button({ variant = "primary", className = "", ...props }: Button
   return (
     <button
       type="button"
-      className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-40 @xl:px-4 @xl:py-2 @xl:text-sm ${VARIANTS[variant]} ${className}`}
+      className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-40 @max-[21rem]:px-[3.9cqw] @max-[21rem]:py-[1.9cqw] @max-[21rem]:text-[3.9cqw] @xl:px-4 @xl:py-2 @xl:text-sm ${VARIANTS[variant]} ${className}`}
       {...props}
     />
   );

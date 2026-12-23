@@ -9,7 +9,7 @@ import { Piece } from "./pieces";
 import { PIECE_COLORS, PLAYER_COLORS } from "./player-colors";
 import { TicketIcon, TileArt } from "./tile-art";
 
-const ICON = "mr-0.5 ml-1.5 inline h-3 phone:mx-0 phone:h-[0.45rem] phone-flat:ml-1 phone-flat:h-2.5 align-[-0.15em] [&_.fill-paper]:fill-panel";
+const ICON = "mr-0.5 ml-1.5 inline h-3 phone:mx-0 phone:h-[0.45rem] align-[-0.15em] [&_.fill-paper]:fill-panel";
 
 type SidePanelProps = { game: GameState; onNewGame: () => void; onRules: () => void };
 
@@ -19,18 +19,18 @@ export function SidePanel({ game, onNewGame, onRules }: SidePanelProps) {
   const actor = getActor(game);
 
   return (
-    <aside className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 text-xs landscape:h-[calc(100dvh-1rem)] landscape:max-w-xs">
+    <aside className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 text-xs landscape:h-[calc(100dvh-1rem)] landscape:max-w-xs phone-flat:h-[calc(100dvh-0.5rem)] phone-flat:max-w-[min(20rem,85dvh)] phone-flat:gap-1">
       {/* Four in a row on upright screens. Phones get smaller cards. */}
-      <ul className="grid shrink-0 grid-cols-2 gap-1 portrait:grid-cols-4 phone:text-[0.65rem] phone:leading-tight phone-flat:text-[0.65rem]">
+      <ul className="grid shrink-0 grid-cols-2 gap-1 portrait:grid-cols-4 phone:text-[0.65rem] phone:leading-tight">
         {game.players.map((player, id) => (
           <li
             key={id}
             aria-current={id === actor}
-            className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 rounded-lg border-2 bg-panel px-1.5 py-1 phone:gap-x-0.5 phone:px-1 phone:py-0.5 phone-flat:grid-cols-[auto_minmax(0,1fr)_auto] phone-flat:gap-x-1 phone-flat:px-1 phone-flat:py-0 ${id === actor ? "border-action shadow-[0_0_0_1px_var(--color-action)]" : "border-line"} ${player.isBankrupt ? "line-through opacity-50" : ""}`}
+            className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 rounded-lg border-2 bg-panel px-1.5 py-1 phone:gap-x-0.5 phone:px-1 phone:py-0.5 ${id === actor ? "border-action shadow-[0_0_0_1px_var(--color-action)]" : "border-line"} ${player.isBankrupt ? "line-through opacity-50" : ""}`}
           >
             <span
               aria-hidden
-              className="row-span-2 w-4 phone:row-span-1 phone:row-start-2 phone:w-2 phone-flat:row-span-1 phone-flat:w-2"
+              className="row-span-2 w-4 phone:row-span-1 phone:row-start-2 phone:w-2"
             >
               <Piece color={PIECE_COLORS[id]!} />
             </span>
@@ -42,7 +42,7 @@ export function SidePanel({ game, onNewGame, onRules }: SidePanelProps) {
               {player.jailTurns !== null && (
                 <TileArt tile={getTile(JAIL_POSITION)} className={ICON} />
               )}
-              <span className="phone:hidden phone-flat:hidden">
+              <span className="phone:hidden">
                 <TileArt tile={getTile(39)} className={ICON} />
                 {getOwnedTiles(game, id).length}
                 {player.jailCards.length > 0 && (
@@ -59,7 +59,7 @@ export function SidePanel({ game, onNewGame, onRules }: SidePanelProps) {
       {/* Newest first, so the latest event is visible without scrolling. */}
       <ol
         aria-label={t.panel.log}
-        className="min-h-0 flex-1 space-y-0.5 overflow-y-auto rounded-lg border-2 border-line bg-panel p-2 font-medium text-text"
+        className="min-h-0 flex-1 space-y-0.5 overflow-y-auto rounded-lg border-2 border-line bg-panel p-2 phone-flat:p-1 phone-flat:text-[0.7rem] font-medium text-text"
       >
         {game.log.toReversed().map((event, i) => (
           <li key={game.log.length - i} className={`flex gap-1.5 ${i === 0 ? "font-extrabold" : ""}`}>
@@ -71,11 +71,11 @@ export function SidePanel({ game, onNewGame, onRules }: SidePanelProps) {
           </li>
         ))}
       </ol>
-      <div className="flex shrink-0 gap-2">
-        <Button variant="ghost" className="flex-1 px-1" onClick={onRules}>
+      <div className="flex shrink-0 gap-2 phone-flat:gap-1">
+        <Button variant="ghost" className="flex-1 px-1 phone-flat:py-1 phone-flat:text-[0.65rem]" onClick={onRules}>
           {t.rules.title}
         </Button>
-        <Button variant="ghost" className="flex-1 px-1" onClick={onNewGame}>
+        <Button variant="ghost" className="flex-1 px-1 phone-flat:py-1 phone-flat:text-[0.65rem]" onClick={onNewGame}>
           {t.panel.newGame}
         </Button>
         <LanguagePicker />

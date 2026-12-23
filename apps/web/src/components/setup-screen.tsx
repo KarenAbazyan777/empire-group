@@ -32,7 +32,7 @@ export function SetupScreen() {
   }
 
   return (
-    <main className="@container table-surface relative flex min-h-dvh flex-col items-center justify-center gap-4 overflow-hidden p-4 landscape:flex-row landscape:gap-[6vw]">
+    <main className="@container table-surface relative flex min-h-dvh flex-col items-center justify-center gap-4 overflow-hidden p-4 phone-flat:p-2 landscape:flex-row landscape:gap-[6vw]">
       <PieceShading />
       <Globe className="absolute top-1/2 left-1/2 size-[130vmin] -translate-1/2 opacity-60" />
       {/* All the cities of the game along the horizon. */}
@@ -43,10 +43,10 @@ export function SetupScreen() {
       </div>
 
       <div className="relative max-w-md text-center landscape:text-left">
-        <h1 className="font-display text-4xl leading-none font-black text-accent sm:text-6xl lg:text-7xl">
+        <h1 className="font-display text-4xl leading-none font-black text-accent sm:text-6xl lg:text-7xl phone-flat:text-4xl">
           Empire Group
         </h1>
-        <p className="mt-2 text-sm font-semibold text-text sm:mt-4 sm:text-lg">{t.setup.intro}</p>
+        <p className="mt-2 text-sm font-semibold text-text sm:mt-4 sm:text-lg phone-flat:mt-2 phone-flat:text-sm">{t.setup.intro}</p>
         <div className="mt-3 flex justify-center gap-2 landscape:justify-start">
           <Button variant="ghost" onClick={() => setShowsRules(true)}>
             {t.rules.title}
@@ -57,9 +57,9 @@ export function SetupScreen() {
 
       <form
         onSubmit={handleSubmit}
-        className="relative w-full max-w-sm space-y-3 rounded-2xl border-2 border-t-8 border-ink border-t-action bg-paper p-4 text-stone-900 shadow-2xl"
+        className="relative w-full max-w-sm space-y-3 phone-flat:space-y-2 phone-flat:border-t-4 phone-flat:p-2 rounded-2xl border-2 border-t-8 border-ink border-t-action bg-paper p-4 text-stone-900 shadow-2xl"
       >
-        <ul className="grid grid-cols-2 gap-2">
+        <ul className="grid grid-cols-2 gap-2 phone-flat:gap-1">
           {names.map((name, index) => (
             <li
               key={index}
@@ -76,7 +76,7 @@ export function SetupScreen() {
                 onChange={(event) =>
                   setNames(names.map((old, i) => (i === index ? event.target.value : old)))
                 }
-                className="w-full min-w-0 py-1.5 text-sm outline-none"
+                className="w-full min-w-0 py-1.5 text-sm phone-flat:py-1 outline-none"
               />
               {names.length > MIN_PLAYERS && (
                 <button

@@ -51,7 +51,7 @@ export function Game() {
   }
 
   return (
-    <main className="flex h-dvh flex-col items-center gap-2 table-surface overflow-hidden p-2 landscape:flex-row landscape:justify-center">
+    <main className="flex h-dvh flex-col items-center gap-2 table-surface overflow-hidden p-2 phone-flat:p-1 landscape:flex-row landscape:justify-center">
       <PieceShading />
       <Board
         game={game}

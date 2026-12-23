@@ -60,39 +60,46 @@ export function TileModal({ game, index, onClose }: TileModalProps) {
 
   return (
     <Modal title={getTileName(t, index)} onClose={onClose}>
-      <div className="mb-3 overflow-hidden rounded-lg bg-paper-dark">
-        <TileArt tile={tile} className={`mx-auto h-20 py-2 ${getArtColor(tile)}`} />
-        {tile.type === "property" && <div className={`h-4 ${getTileBackground(tile)}`} />}
-      </div>
-      {visitors.length > 0 && (
-        <p className="mb-2 text-sm text-stone-600">
-          {t.tile.here}: {visitors.map((player) => player.name).join(", ")}
-        </p>
-      )}
-      {description && <p>{description}</p>}
-      {isOwnable(tile) && (
-        <>
-          <p className="mb-2 text-sm">
-            {holding ? t.tile.ownedBy(game.players[holding.owner]!.name) : t.tile.forSale(tile.price)}
-            {holding?.isMortgaged && ` · ${t.tile.mortgaged}`}
-          </p>
-          <table className="w-full text-sm">
-            <tbody>
-              {[...getRows(t, tile), [t.tile.mortgage, `$${mortgageValue(index)}`]].map(([label, value]) => (
-                <tr key={label} className="border-b border-stone-200">
-                  <th scope="row" className="py-1 text-left font-normal">
-                    {label}
-                  </th>
-                  <td className="text-right font-semibold">{value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {holding?.owner === getActor(game) && game.phase !== "over" && !isRolling && (
-            <ManageButtons game={game} index={index} />
+      {/* On a phone on its side the prices stand next to the rest. */}
+      <div className={isOwnable(tile) ? "phone-flat:grid phone-flat:grid-cols-2 phone-flat:grid-rows-[auto_1fr] phone-flat:gap-x-3" : ""}>
+        <div>
+          <div className="mb-3 overflow-hidden rounded-lg bg-paper-dark phone:mb-1.5">
+            <TileArt tile={tile} className={`mx-auto h-20 py-2 phone:h-12 phone:py-1 phone-short:hidden phone-flat:h-9 ${getArtColor(tile)}`} />
+            {tile.type === "property" && <div className={`h-4 phone:h-2.5 ${getTileBackground(tile)}`} />}
+          </div>
+          {visitors.length > 0 && (
+            <p className="mb-2 text-sm text-stone-600 phone:mb-1 phone:text-xs">
+              {t.tile.here}: {visitors.map((player) => player.name).join(", ")}
+            </p>
           )}
-        </>
-      )}
+          {description && <p>{description}</p>}
+          {isOwnable(tile) && (
+            <p className="mb-2 text-sm phone:mb-1 phone:text-xs">
+              {holding ? t.tile.ownedBy(game.players[holding.owner]!.name) : t.tile.forSale(tile.price)}
+              {holding?.isMortgaged && ` · ${t.tile.mortgaged}`}
+            </p>
+          )}
+        </div>
+        {isOwnable(tile) && (
+          <>
+            <table className="w-full self-start text-sm phone:text-xs phone-flat:row-span-2 phone-flat:text-[0.7rem]">
+              <tbody>
+                {[...getRows(t, tile), [t.tile.mortgage, `$${mortgageValue(index)}`]].map(([label, value]) => (
+                  <tr key={label} className="border-b border-stone-200">
+                    <th scope="row" className="py-1 text-left font-normal phone:py-[0.15rem] phone-flat:py-px">
+                      {label}
+                    </th>
+                    <td className="text-right font-semibold">{value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {holding?.owner === getActor(game) && game.phase !== "over" && !isRolling && (
+              <ManageButtons game={game} index={index} />
+            )}
+          </>
+        )}
+      </div>
     </Modal>
   );
 }
@@ -137,17 +144,18 @@ function ManageButtons({ game, index }: { game: GameState; index: number }) {
   ];
 
   return (
-    <ul className="mt-3 space-y-1.5">
+    <ul className="mt-3 space-y-1.5 phone:mt-1.5 phone-flat:mt-0 phone-flat:space-y-1">
       {buttons.map(({ type, label, reason }) => (
         <li key={type} className="flex items-center gap-2">
           <Button
             variant="secondary"
+            className="shrink-0 phone:px-2 phone-flat:py-0.5 phone-flat:text-[0.65rem]"
             disabled={reason !== null}
             onClick={() => act({ type, tile: index })}
           >
             {label}
           </Button>
-          {reason && <span className="text-xs text-stone-600">{t.errors[reason]}</span>}
+          {reason && <span className="text-xs text-stone-600 phone:text-[0.65rem] phone:leading-tight">{t.errors[reason]}</span>}
         </li>
       ))}
     </ul>

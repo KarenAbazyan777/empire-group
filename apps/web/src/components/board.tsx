@@ -27,7 +27,7 @@ type BoardProps = {
  */
 export function Board({ game, moving, onSelectTile, children }: BoardProps) {
   return (
-    <div className="@container relative aspect-square min-h-0 w-[min(100vw-1rem,100dvh-15rem)] shrink-0 landscape:w-[min(100dvh-1rem,100vw-17rem)]">
+    <div className="@container relative aspect-square min-h-0 w-[min(100vw-1rem,100dvh-15rem)] shrink-0 landscape:w-[min(100dvh-1rem,100vw-17rem)] phone-flat:w-[min(100dvh-0.5rem,100vw-17rem)]">
       <div className="board-frame grid h-full grid-cols-[minmax(0,1.5fr)_repeat(9,minmax(0,1fr))_minmax(0,1.5fr)] grid-rows-[minmax(0,1.5fr)_repeat(9,minmax(0,1fr))_minmax(0,1.5fr)] gap-0.5 rounded-lg p-1 @max-xl:grid-cols-[minmax(0,2fr)_repeat(9,minmax(0,1fr))_minmax(0,2fr)] @max-xl:grid-rows-[minmax(0,2fr)_repeat(9,minmax(0,1fr))_minmax(0,2fr)] @max-xl:gap-px @max-xl:p-0.5">
         {BOARD.map((tile, index) => {
           const { row, column } = getGridCell(index);

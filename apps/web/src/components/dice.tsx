@@ -62,7 +62,7 @@ function Die({ value, isRolling, delay }: { value: number; isRolling: boolean; d
 
 export function Dice({ dice, isRolling }: { dice: DiceValue; isRolling: boolean }) {
   return (
-    <div className="flex gap-4 py-1 @xl:gap-8 @xl:py-3">
+    <div className="flex gap-4 py-1 @max-[21rem]:gap-[5cqw] @max-[21rem]:py-[1cqw] @xl:gap-8 @xl:py-3">
       <Die value={dice[0]} isRolling={isRolling} delay={0} />
       <Die value={dice[1]} isRolling={isRolling} delay={90} />
     </div>

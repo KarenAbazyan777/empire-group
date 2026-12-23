@@ -1,8 +1,9 @@
 @import "tailwindcss";
 
-/* Small screens: a phone held upright, and a phone on its side. */
-@custom-variant phone (@media (orientation: portrait) and (width < 40rem));
+/* Phones either way up, phones on their side, and short upright phones. */
+@custom-variant phone (@media ((orientation: portrait) and (width < 40rem)) or ((orientation: landscape) and (height < 30rem)));
 @custom-variant phone-flat (@media (orientation: landscape) and (height < 30rem));
+@custom-variant phone-short (@media (orientation: portrait) and (height < 36rem));
 
 @theme {
   /* The page, the panels and the main buttons. */
@@ -115,7 +116,7 @@ body {
 
 @container (width < 21rem) {
   .die-scene {
-    --die: 1.6rem;
+    --die: 8.4cqw;
   }
 }
 
