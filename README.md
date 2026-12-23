@@ -2,7 +2,7 @@
 
 A property trading board game for 2–8 players in the browser: buy cities, build houses and hotels, trade, and be the last one who is not bankrupt. It follows the classic rules of the genre, with its own name, cities and artwork.
 
-**[Play it here](https://empire-group-lake.vercel.app/)**
+**[Play it here](https://play-empiregroup.vercel.app/)**
 
 > **Status:** the full game works for several players on **one device**. Online rooms are the next step, see [Roadmap](#roadmap).
 
