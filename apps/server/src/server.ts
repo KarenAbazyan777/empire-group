@@ -26,6 +26,9 @@ const MAX_ROOMS = 1000;
 const MAX_MESSAGES = 15;
 const MAX_LISTED = 30;
 
+/** The commit that Render has deployed, to see whether the server is up to date. */
+const VERSION = process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? "local";
+
 type Options = { origins: string[]; times?: Times; sweepEvery?: number };
 
 export function createGameServer({
@@ -38,7 +41,7 @@ export function createGameServer({
   // Hosting services ask this address whether the server is alive.
   const http = createServer((_, response) => {
     response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ status: "ok", rooms: rooms.size }));
+    response.end(JSON.stringify({ status: "ok", rooms: rooms.size, version: VERSION }));
   });
   const io = new Server<ClientEvents, ServerEvents>(http, {
     cors: { origin: origins },
