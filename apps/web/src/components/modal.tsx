@@ -27,11 +27,11 @@ export function Modal({ title, isWide = false, onClose, children }: ModalProps) 
       onClick={(event) => {
         if (event.target === ref.current) onClose();
       }}
-      className={`m-auto max-h-[calc(100dvh-1rem)] overflow-auto rounded-2xl border-2 border-t-8 border-ink phone-flat:border-t-4 border-t-action bg-paper text-stone-900 shadow-2xl backdrop:bg-ink/60 ${isWide ? "w-[min(48rem,calc(100vw-1rem))]" : "w-[min(26rem,calc(100vw-1rem))] phone-flat:w-[min(40rem,calc(100vw-1rem))]"}`}
+      className={`m-auto max-h-[calc(100dvh-1rem)] overflow-auto rounded-2xl border-2 border-t-8 border-ink low:border-t-4 border-t-action bg-paper text-stone-900 shadow-2xl backdrop:bg-ink/60 ${isWide ? "w-[min(48rem,calc(100vw-1rem))]" : "w-[min(26rem,calc(100vw-1rem))] low:w-[min(40rem,calc(100vw-1rem))]"}`}
     >
-      <div className="p-4 phone:p-3 phone-flat:px-3 phone-flat:py-1">
-        <div className="mb-3 flex items-center justify-between gap-2 phone:mb-1.5 phone-flat:mb-1">
-          <h2 className="font-display text-xl font-black phone-flat:text-base">{title}</h2>
+      <div className="p-4 phone:p-3 low:px-3 low:py-1">
+        <div className="mb-3 flex items-center justify-between gap-2 phone:mb-1.5 low:mb-1">
+          <h2 className="font-display text-xl font-black low:text-base">{title}</h2>
           <button
             type="button"
             aria-label={t.close}

@@ -33,6 +33,7 @@ const errors: Record<ErrorCode, string> = {
 export const en = {
   languageName: "English",
   language: "Language",
+  sound: "Sound",
   close: "Close",
   rules: {
     title: "Rules",

@@ -3,6 +3,7 @@ import type { Messages } from "./en";
 export const hy: Messages = {
   languageName: "Հայերեն",
   language: "Լեզու",
+  sound: "Ձայն",
   close: "Փակել",
   rules: {
     title: "Կանոններ",

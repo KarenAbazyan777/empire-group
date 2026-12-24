@@ -13,6 +13,7 @@ import { SidePanel } from "./side-panel";
 import { TileModal } from "./tile-modal";
 import { TradeModal, TradeOfferModal } from "./trade-modal";
 import { useRollAnimation } from "./use-roll-animation";
+import { useSounds } from "./use-sounds";
 
 type OpenModal = { type: "tile"; index: number } | { type: "trade" } | { type: "rules" } | null;
 
@@ -21,6 +22,7 @@ export function Game() {
   const quit = useGameStore((store) => store.quit);
   const locale = useSettingsStore((store) => store.locale);
   const { roll, moving, showsCard } = useRollAnimation();
+  useSounds();
   const [modal, setModal] = useState<OpenModal>(null);
   const close = () => setModal(null);
 

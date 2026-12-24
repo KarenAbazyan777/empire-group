@@ -102,7 +102,7 @@ function Actions({ game, onTrade }: { game: GameState; onTrade: () => void }) {
             ? t.status.nothingToSell
             : t.status.raiseMoney}
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-center gap-2 @max-[21rem]:gap-[1.9cqw]">
           {tradeButton}
           {isLost && (
             <Button variant="danger" onClick={() => act({ type: "declareBankruptcy" })}>

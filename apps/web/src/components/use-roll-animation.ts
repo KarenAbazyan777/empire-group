@@ -1,6 +1,8 @@
 import { BOARD, type Move } from "@empire/game";
 import { useEffect, useState } from "react";
+import { playSounds } from "@/sounds";
 import { useGameStore } from "@/store/game-store";
+import { useSettingsStore } from "@/store/settings-store";
 import type { MovingPiece } from "./pieces";
 
 const DICE_TIME = 1400;
@@ -33,19 +35,24 @@ export function useRollAnimation() {
   useEffect(() => {
     if (!roll) return;
     let isCancelled = false;
+    const play = (sound: "step" | "card") => {
+      if (!useSettingsStore.getState().isMuted) playSounds(sound);
+    };
 
-    async function play({ next }: NonNullable<typeof roll>) {
+    async function animate({ next }: NonNullable<typeof roll>) {
       const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (!isReduced) await wait(DICE_TIME);
       for (const [i, move] of next.moves.entries()) {
         // After the first movement, only a card can move the piece again.
         if (i > 0 && next.lastCard && !isCancelled) {
           setShowsCard(true);
+          play("card");
           await wait(CARD_TIME);
         }
         for (const tile of isReduced ? [move.to] : getPath(move)) {
           if (isCancelled) return;
           setMoving({ player: move.player, tile });
+          play("step");
           await wait(STEP_TIME);
         }
       }
@@ -55,7 +62,7 @@ export function useRollAnimation() {
       setShowsCard(false);
     }
 
-    void play(roll);
+    void animate(roll);
     return () => {
       isCancelled = true;
       setMoving(null);

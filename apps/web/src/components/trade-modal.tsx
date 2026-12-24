@@ -50,12 +50,12 @@ export function TradeModal({ game, onClose }: { game: GameState; onClose: () => 
           ))}
         </select>
       </label>
-      <div className="my-3 grid grid-cols-2 gap-3 phone-flat:my-1">
+      <div className="my-3 grid grid-cols-2 gap-3 low:my-1">
         <SideEditor game={game} player={from} title={t.trade.youGive} side={give} onChange={setGive} />
         <SideEditor game={game} player={to} title={t.trade.youGet} side={take} onChange={setTake} />
       </div>
       {/* Stays in view when the list of cities is long. */}
-      <div className="sticky bottom-0 flex items-center gap-2 bg-paper py-1.5 phone-flat:py-1">
+      <div className="sticky bottom-0 flex items-center gap-2 bg-paper py-1.5 low:py-1">
         <Button
           disabled={reason !== null}
           onClick={() => {
@@ -108,7 +108,7 @@ function SideEditor({ game, player, title, side, onChange }: SideEditorProps) {
           {t.trade.jailCard}
         </label>
       )}
-      <div className="space-y-1.5 phone:space-y-1 phone-flat:grid phone-flat:grid-cols-2 phone-flat:gap-x-2 phone-flat:space-y-0">
+      <div className="space-y-1.5 phone:space-y-1 low:grid low:grid-cols-2 low:gap-x-2 low:space-y-0">
         {tiles.map((index) => {
           const tile = getTile(index);
           return (

@@ -61,10 +61,10 @@ export function TileModal({ game, index, onClose }: TileModalProps) {
   return (
     <Modal title={getTileName(t, index)} onClose={onClose}>
       {/* On a phone on its side the prices stand next to the rest. */}
-      <div className={isOwnable(tile) ? "phone-flat:grid phone-flat:grid-cols-2 phone-flat:grid-rows-[auto_1fr] phone-flat:gap-x-3" : ""}>
+      <div className={isOwnable(tile) ? "low:grid low:grid-cols-2 low:grid-rows-[auto_1fr] low:gap-x-3" : ""}>
         <div>
           <div className="mb-3 overflow-hidden rounded-lg bg-paper-dark phone:mb-1.5">
-            <TileArt tile={tile} className={`mx-auto h-20 py-2 phone:h-12 phone:py-1 phone-short:hidden phone-flat:h-9 ${getArtColor(tile)}`} />
+            <TileArt tile={tile} className={`mx-auto h-20 py-2 phone:h-12 phone:py-1 phone-short:hidden low:h-9 ${getArtColor(tile)}`} />
             {tile.type === "property" && <div className={`h-4 phone:h-2.5 ${getTileBackground(tile)}`} />}
           </div>
           {visitors.length > 0 && (
@@ -82,11 +82,11 @@ export function TileModal({ game, index, onClose }: TileModalProps) {
         </div>
         {isOwnable(tile) && (
           <>
-            <table className="w-full self-start text-sm phone:text-xs phone-flat:row-span-2 phone-flat:text-[0.7rem]">
+            <table className="w-full self-start text-sm phone:text-xs low:row-span-2 low:text-[0.7rem]">
               <tbody>
                 {[...getRows(t, tile), [t.tile.mortgage, `$${mortgageValue(index)}`]].map(([label, value]) => (
                   <tr key={label} className="border-b border-stone-200">
-                    <th scope="row" className="py-1 text-left font-normal phone:py-[0.15rem] phone-flat:py-px">
+                    <th scope="row" className="py-1 text-left font-normal phone:py-[0.15rem] low:py-px">
                       {label}
                     </th>
                     <td className="text-right font-semibold">{value}</td>
@@ -144,12 +144,12 @@ function ManageButtons({ game, index }: { game: GameState; index: number }) {
   ];
 
   return (
-    <ul className="mt-3 space-y-1.5 phone:mt-1.5 phone-flat:mt-0 phone-flat:space-y-1">
+    <ul className="mt-3 space-y-1.5 phone:mt-1.5 low:mt-0 low:space-y-1">
       {buttons.map(({ type, label, reason }) => (
         <li key={type} className="flex items-center gap-2">
           <Button
             variant="secondary"
-            className="shrink-0 phone:px-2 phone-flat:py-0.5 phone-flat:text-[0.65rem]"
+            className="shrink-0 phone:px-2 low:py-0.5 low:text-[0.65rem]"
             disabled={reason !== null}
             onClick={() => act({ type, tile: index })}
           >

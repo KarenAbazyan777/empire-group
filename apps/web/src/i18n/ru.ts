@@ -4,6 +4,7 @@ import type { Messages } from "./en";
 export const ru: Messages = {
   languageName: "Русский",
   language: "Язык",
+  sound: "Звук",
   close: "Закрыть",
   rules: {
     title: "Правила",

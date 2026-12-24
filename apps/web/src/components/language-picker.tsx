@@ -15,7 +15,7 @@ export function LanguagePicker() {
       onChange={(event) => {
         if (isLocale(event.target.value)) setLocale(event.target.value);
       }}
-      className="cursor-pointer rounded-lg border-2 border-line bg-panel px-2 py-1.5 text-xs phone-flat:px-1 phone-flat:py-1 phone-flat:text-[0.65rem] font-extrabold text-text hover:border-brass"
+      className="min-w-0 cursor-pointer rounded-lg border-2 border-line bg-panel px-2 py-1.5 text-xs phone:px-1 phone-flat:py-1 phone-flat:text-[0.65rem] font-extrabold text-text hover:border-brass"
     >
       {LOCALES.map((option) => (
         <option key={option} value={option}>

@@ -1,9 +1,11 @@
 @import "tailwindcss";
 
-/* Phones either way up, phones on their side, and short upright phones. */
+/* Phones either way up, phones on their side, short upright phones, and any low
+   screen, where a window has no room for one long column. */
 @custom-variant phone (@media ((orientation: portrait) and (width < 40rem)) or ((orientation: landscape) and (height < 30rem)));
 @custom-variant phone-flat (@media (orientation: landscape) and (height < 30rem));
 @custom-variant phone-short (@media (orientation: portrait) and (height < 36rem));
+@custom-variant low (@media (orientation: landscape) and (height < 40rem));
 
 @theme {
   /* The page, the panels and the main buttons. */

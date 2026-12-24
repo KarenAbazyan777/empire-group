@@ -10,6 +10,7 @@ import { LanguagePicker } from "./language-picker";
 import { Piece, PieceShading } from "./pieces";
 import { PIECE_COLORS } from "./player-colors";
 import { RulesModal } from "./rules-modal";
+import { SoundButton } from "./sound-button";
 import { TileArt } from "./tile-art";
 
 const MIN_PLAYERS = 2;
@@ -52,6 +53,7 @@ export function SetupScreen() {
             {t.rules.title}
           </Button>
           <LanguagePicker />
+          <SoundButton />
         </div>
       </div>
 

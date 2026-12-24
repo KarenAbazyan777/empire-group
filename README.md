@@ -14,6 +14,7 @@ A property trading board game for 2–8 players in the browser: buy cities, buil
 
 - **Complete rules:** buying, auctions, rent, houses and hotels with a limited supply, mortgages, trades with an offer and an answer, jail, 32 cards, debts and bankruptcy.
 - **3D dice and pieces** made with CSS transforms and SVG, without a 3D library. Reduced motion is respected.
+- **Sound effects** made in code with the Web Audio API, without audio files, and a button to mute them.
 - **Three languages:** English, Russian and Armenian, including the cards, the game log and the rules.
 - **Fits any screen without page scrolling,** from a 320 px phone to a desktop, upright or on its side.
 - **The game is saved** in the browser, so a reload does not lose it.

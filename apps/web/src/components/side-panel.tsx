@@ -7,9 +7,10 @@ import { Button } from "./button";
 import { LanguagePicker } from "./language-picker";
 import { Piece } from "./pieces";
 import { PIECE_COLORS, PLAYER_COLORS } from "./player-colors";
+import { SoundButton } from "./sound-button";
 import { TicketIcon, TileArt } from "./tile-art";
 
-const ICON = "mr-0.5 ml-1.5 inline h-3 phone:mx-0 phone:h-[0.45rem] align-[-0.15em] [&_.fill-paper]:fill-panel";
+const ICON = "ml-0.5 inline h-2.5 phone:mx-0 phone:h-[0.45rem] align-[-0.15em] [&_.fill-paper]:fill-panel";
 
 type SidePanelProps = { game: GameState; onNewGame: () => void; onRules: () => void };
 
@@ -26,7 +27,7 @@ export function SidePanel({ game, onNewGame, onRules }: SidePanelProps) {
           <li
             key={id}
             aria-current={id === actor}
-            className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 rounded-lg border-2 bg-panel px-1.5 py-1 phone:gap-x-0.5 phone:px-1 phone:py-0.5 ${id === actor ? "border-action shadow-[0_0_0_1px_var(--color-action)]" : "border-line"} ${player.isBankrupt ? "line-through opacity-50" : ""}`}
+            className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 rounded-lg border-2 bg-panel px-1 py-1 phone:gap-x-0.5 phone:px-1 phone:py-0.5 ${id === actor ? "border-action shadow-[0_0_0_1px_var(--color-action)]" : "border-line"} ${player.isBankrupt ? "line-through opacity-50" : ""}`}
           >
             <span
               aria-hidden
@@ -34,7 +35,7 @@ export function SidePanel({ game, onNewGame, onRules }: SidePanelProps) {
             >
               <Piece color={PIECE_COLORS[id]!} />
             </span>
-            <span className="truncate font-extrabold phone:col-span-2 phone:row-start-1">
+            <span className="truncate font-extrabold phone:col-span-2 phone:[font-stretch:80%] phone:row-start-1">
               {player.name}
             </span>
             <span className="truncate font-bold text-accent">
@@ -72,12 +73,13 @@ export function SidePanel({ game, onNewGame, onRules }: SidePanelProps) {
         ))}
       </ol>
       <div className="flex shrink-0 gap-2 phone-flat:gap-1">
-        <Button variant="ghost" className="flex-1 px-1 phone-flat:py-1 phone-flat:text-[0.65rem]" onClick={onRules}>
+        <Button variant="ghost" className="flex-1 phone:px-1 phone-flat:py-1 phone-flat:text-[0.65rem]" onClick={onRules}>
           {t.rules.title}
         </Button>
-        <Button variant="ghost" className="flex-1 px-1 phone-flat:py-1 phone-flat:text-[0.65rem]" onClick={onNewGame}>
+        <Button variant="ghost" className="flex-1 phone:px-1 phone-flat:py-1 phone-flat:text-[0.65rem]" onClick={onNewGame}>
           {t.panel.newGame}
         </Button>
+        <SoundButton className="phone:px-1.5 phone-flat:py-1" />
         <LanguagePicker />
       </div>
     </aside>
