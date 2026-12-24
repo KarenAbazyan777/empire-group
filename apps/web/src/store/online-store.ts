@@ -1,0 +1,233 @@
+import type { ErrorCode } from "@empire/game";
+import type {
+  ClientEvents,
+  OnlineErrorCode,
+  RoomList,
+  Reply,
+  RoomView,
+  ServerEvents,
+  Ticket,
+} from "@empire/protocol";
+import { io, type Socket } from "socket.io-client";
+import { create } from "zustand";
+import { useGameStore } from "./game-store";
+
+/** Without an address the online game is not offered. */
+export const SERVER_URL =
+  process.env.NEXT_PUBLIC_SERVER_URL ??
+  (process.env.NODE_ENV === "development" ? "http://localhost:4000" : "");
+
+const TICKET_KEY = "empire-group-room";
+/** A free server falls asleep and needs about a minute to wake up. */
+const WAKE_TIME = 90_000;
+/** Milliseconds between two looks at the list of open games. */
+const LIST_EVERY = 3000;
+
+type OnlineStore = {
+  /** `joining` is on the way to a room, `lost` waits for the connection to come back. */
+  status: "offline" | "joining" | "connected" | "lost";
+  room: Omit<RoomView, "game" | "roll" | "secondsLeft"> | null;
+  /** When the server will play for the player who has to act, by the clock of this device. */
+  deadline: number | null;
+  /** The room code from the link that was opened. */
+  invite: string | null;
+  error: OnlineErrorCode | ErrorCode | null;
+  /** Reads the link, and goes back to the room after a reload. */
+  init: () => void;
+  /** The public rooms, or null until the server has told them. */
+  openRooms: RoomList | null;
+  /** Keeps the list fresh until the returned function is called. */
+  watchRooms: (search: string) => () => void;
+  quickPlay: (name: string) => Promise<void>;
+  create: (name: string, isPublic: boolean) => Promise<void>;
+  join: (code: string, name: string) => Promise<void>;
+  setPublic: (isPublic: boolean) => Promise<void>;
+  start: () => Promise<void>;
+  leave: () => void;
+  forgetInvite: () => void;
+};
+
+function setLinkCode(code: string | null) {
+  const url = new URL(window.location.href);
+  if (code) url.searchParams.set("room", code);
+  else url.searchParams.delete("room");
+  window.history.replaceState(null, "", url);
+}
+
+/** Two tabs may hold two seats, so the tab's own ticket comes first. */
+function readTicket(code: string): (Ticket & { isSameTab: boolean }) | null {
+  for (const storage of [sessionStorage, localStorage]) {
+    try {
+      const ticket = JSON.parse(storage.getItem(TICKET_KEY) ?? "null") as Ticket | null;
+      if (ticket?.code === code) return { ...ticket, isSameTab: storage === sessionStorage };
+    } catch {
+      // A broken entry is the same as none.
+    }
+  }
+  return null;
+}
+
+let socket: Socket<ServerEvents, ClientEvents> | null = null;
+let ticket: Ticket | null = null;
+let isSending = false;
+
+export const useOnlineStore = create<OnlineStore>()((set, get) => {
+  /** Sends a request and always gets a reply, also without a connection. */
+  async function ask<T>(
+    send: (socket: Socket<ServerEvents, ClientEvents>, ack: (reply: Reply<T>) => void) => void,
+    time = WAKE_TIME,
+  ): Promise<Reply<T>> {
+    const current = getSocket();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve({ isOk: false, error: "noConnection" }), time);
+      send(current, (reply) => {
+        clearTimeout(timer);
+        resolve(reply);
+      });
+    });
+  }
+
+  function getSocket() {
+    if (socket) return socket;
+    socket = io(SERVER_URL, { transports: ["websocket", "polling"] });
+
+    socket.on("room", ({ game, roll, secondsLeft, ...room }) => {
+      const store = useGameStore.getState();
+      if (store.online?.seat !== room.seat) store.goOnline({ seat: room.seat, send });
+      set({
+        room,
+        status: "connected",
+        error: null,
+        deadline: secondsLeft === null ? null : Date.now() + secondsLeft * 1000,
+      });
+      useGameStore.getState().receive({ game, roll });
+    });
+    socket.on("replaced", () => exit("seatTaken"));
+    socket.on("connect", () => {
+      if (get().status === "lost" && ticket) void resume(ticket, true);
+    });
+    socket.on("disconnect", (reason) => {
+      if (get().status === "connected") set({ status: "lost" });
+      // After any other reason the library connects again by itself.
+      if (reason === "io server disconnect") socket?.connect();
+    });
+    return socket;
+  }
+
+  function send(action: Parameters<ClientEvents["act"]>[0]) {
+    // A second click before the answer is not a second move.
+    if (isSending) return;
+    isSending = true;
+    void ask((s, ack) => s.emit("act", action, ack), 10_000).then((reply) => {
+      isSending = false;
+      if (!reply.isOk) useGameStore.getState().setError(reply.error);
+    });
+  }
+
+  async function enter(
+    send: (socket: Socket<ServerEvents, ClientEvents>, ack: (reply: Reply<{ ticket: Ticket }>) => void) => void,
+  ) {
+    if (get().status !== "offline") return;
+    set({ status: "joining", error: null });
+    const reply = await ask(send);
+    if (!reply.isOk) return exit(reply.error);
+    ticket = reply.ticket;
+    for (const storage of [sessionStorage, localStorage])
+      storage.setItem(TICKET_KEY, JSON.stringify(ticket));
+    setLinkCode(ticket.code);
+    set({ invite: null });
+  }
+
+  async function resume(saved: Ticket, isSameTab: boolean) {
+    const { code, token } = saved;
+    const reply = await ask((s, ack) => s.emit("resumeRoom", { code, token, isSameTab }, ack));
+    if (reply.isOk) {
+      ticket = { code, token };
+      sessionStorage.setItem(TICKET_KEY, JSON.stringify(ticket));
+      set({ invite: null });
+    } else if (reply.error === "seatTaken" && !isSameTab) {
+      // Another tab of this browser plays that seat, so this one may join anew.
+      ticket = null;
+      set({ status: "offline", invite: code });
+    } else {
+      exit(reply.error);
+    }
+  }
+
+  function exit(error: OnlineStore["error"] = null) {
+    if (ticket) {
+      sessionStorage.removeItem(TICKET_KEY);
+      if (error !== "seatTaken") localStorage.removeItem(TICKET_KEY);
+      setLinkCode(null);
+    }
+    ticket = null;
+    isSending = false;
+    socket?.disconnect();
+    socket = null;
+    set({ status: "offline", room: null, deadline: null, error });
+    if (useGameStore.getState().online) useGameStore.getState().goOffline();
+  }
+
+  return {
+    status: "offline",
+    room: null,
+    deadline: null,
+    invite: null,
+    error: null,
+    init: () => {
+      const code = new URL(window.location.href).searchParams.get("room")?.toUpperCase();
+      if (!code || !SERVER_URL || get().status !== "offline") return;
+      const saved = readTicket(code);
+      if (!saved) {
+        set({ invite: code });
+        return;
+      }
+      ticket = saved;
+      set({ status: "joining" });
+      void resume(saved, saved.isSameTab);
+    },
+    openRooms: null,
+    watchRooms: (search) => {
+      let timer: ReturnType<typeof setTimeout>;
+      let isWatching = true;
+      async function look() {
+        if (!document.hidden && get().status === "offline") {
+          const reply = await ask<RoomList>((s, ack) => s.emit("listRooms", { search }, ack));
+          if (!isWatching) return;
+          set({ openRooms: reply.isOk ? reply : null });
+        }
+        timer = setTimeout(() => void look(), LIST_EVERY);
+      }
+      void look();
+      return () => {
+        isWatching = false;
+        clearTimeout(timer);
+      };
+    },
+    quickPlay: (name) => enter((s, ack) => s.emit("quickPlay", { name }, ack)),
+    create: (name, isPublic) => enter((s, ack) => s.emit("createRoom", { name, isPublic }, ack)),
+    join: (code, name) => enter((s, ack) => s.emit("joinRoom", { code, name }, ack)),
+    setPublic: async (isPublic) => {
+      const reply = await ask((s, ack) => s.emit("setPublic", isPublic, ack), 10_000);
+      if (!reply.isOk) set({ error: reply.error });
+    },
+    start: async () => {
+      const reply = await ask((s, ack) => s.emit("startGame", ack), 10_000);
+      if (!reply.isOk) set({ error: reply.error });
+    },
+    leave: () => {
+      const leaving = socket;
+      // The connection is closed after the server has heard the goodbye.
+      if (leaving?.connected) {
+        socket = null;
+        leaving.removeAllListeners();
+        leaving.emit("leaveRoom", () => leaving.disconnect());
+      }
+      exit();
+    },
+    forgetInvite: () => {
+      setLinkCode(null);
+      set({ invite: null, error: null });
+    },
+  };
+});

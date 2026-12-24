@@ -482,9 +482,14 @@ function declareBankruptcy(state: GameState) {
   assert(debt, "notAllowedNow");
   const { debtor, creditor } = debt;
   assert(getLiquidationValue(state, debtor) < debt.amount, "canStillPay");
+  record(state, { type: "wentBankrupt", player: debtor });
+  removePlayer(state, debtor, creditor);
+}
+
+/** Takes a player out. Everything goes to the creditor, or back to the bank. */
+function removePlayer(state: GameState, debtor: PlayerId, creditor: PlayerId | null) {
   const player = getPlayer(state, debtor);
   const tiles = getOwnedTiles(state, debtor);
-  record(state, { type: "wentBankrupt", player: debtor });
 
   // Buildings go back to the bank for half the price.
   for (const index of tiles) {
@@ -523,6 +528,29 @@ function declareBankruptcy(state: GameState) {
   } else if (debtor === state.current) {
     startNextTurn(state);
   }
+}
+
+/** Returns the state after a player has walked away, whoever's turn it is. */
+export function leaveGame(state: GameState, id: PlayerId): GameState {
+  assert(state.phase !== "over", "gameIsOver");
+  const next: GameState = { ...structuredClone({ ...state, log: [], moves: [] }), log: state.log };
+  assert(next.players[id] && !next.players[id].isBankrupt, "wrongPlayer");
+  record(next, { type: "leftGame", player: id });
+  if (next.trade?.from === id || next.trade?.to === id) next.trade = null;
+  removePlayer(next, id, null);
+  if (next.auction) {
+    // Without the highest bidder the auction starts again.
+    if (next.auction.bidder === id)
+      next.auction = {
+        tile: next.auction.tile,
+        bid: 0,
+        bidder: null,
+        active: playersAfter(next, next.current),
+      };
+    next.auction.active = next.auction.active.filter((other) => other !== id);
+  }
+  finishAction(next);
+  return next;
 }
 
 /** What a player may do while they owe money. */

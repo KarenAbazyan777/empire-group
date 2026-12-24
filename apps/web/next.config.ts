@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@empire/game"],
+  transpilePackages: ["@empire/game", "@empire/protocol"],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

@@ -7,6 +7,9 @@ type SettingsStore = {
   locale: Locale | null;
   setLocale: (locale: Locale) => void;
   isMuted: boolean;
+  /** The name for online games. */
+  name: string;
+  setName: (name: string) => void;
   setMuted: (isMuted: boolean) => void;
 };
 
@@ -16,6 +19,8 @@ export const useSettingsStore = create<SettingsStore>()(
       locale: null,
       setLocale: (locale) => set({ locale }),
       isMuted: false,
+      name: "",
+      setName: (name) => set({ name }),
       setMuted: (isMuted) => set({ isMuted }),
     }),
     {
@@ -23,11 +28,12 @@ export const useSettingsStore = create<SettingsStore>()(
       version: 1,
       skipHydration: true,
       merge: (saved, current) => {
-        const { locale, isMuted } = (saved ?? {}) as Partial<SettingsStore>;
+        const { locale, isMuted, name } = (saved ?? {}) as Partial<SettingsStore>;
         return {
           ...current,
           locale: isLocale(locale) ? locale : detectLocale(navigator.languages),
           isMuted: isMuted === true,
+          name: typeof name === "string" ? name : "",
         };
       },
     },

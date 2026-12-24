@@ -1,0 +1,276 @@
+import { getActor, getIdleAction, rollDice, type GameState } from "@empire/game";
+import type { ClientEvents, OnlineAction, Reply, RoomView, ServerEvents, Ticket } from "@empire/protocol";
+import type { AddressInfo } from "node:net";
+import { io, type Socket } from "socket.io-client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_TIMES, type Times } from "./room";
+import { createGameServer } from "./server";
+
+const ORIGIN = "http://localhost:3000";
+
+type Player = { socket: Socket<ServerEvents, ClientEvents>; views: RoomView[]; wasReplaced: boolean };
+
+let cleanUp: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const clean of cleanUp.reverse()) await clean();
+  cleanUp = [];
+});
+
+async function startServer(times: Partial<Times> = {}, sweepEvery?: number) {
+  const server = createGameServer({
+    origins: [ORIGIN],
+    times: { ...DEFAULT_TIMES, ...times },
+    ...(sweepEvery && { sweepEvery }),
+  });
+  await new Promise<void>((resolve) => server.http.listen(0, resolve));
+  cleanUp.push(server.close);
+  const { port } = server.http.address() as AddressInfo;
+  return `http://localhost:${port}`;
+}
+
+function connect(url: string, origin = ORIGIN): Player {
+  const socket: Player["socket"] = io(url, {
+    transports: ["websocket"],
+    extraHeaders: { origin },
+    reconnection: false,
+  });
+  const player: Player = { socket, views: [], wasReplaced: false };
+  socket.on("room", (view) => player.views.push(view));
+  socket.on("replaced", () => (player.wasReplaced = true));
+  cleanUp.push(() => socket.disconnect());
+  return player;
+}
+
+const last = (player: Player) => player.views.at(-1)!;
+const game = (player: Player) => last(player).game as GameState;
+
+function getTicket(reply: Reply<{ ticket: Ticket }>): Ticket {
+  if (!reply.isOk) throw new Error(reply.error);
+  return reply.ticket;
+}
+
+async function openTable(url: string, names: string[]) {
+  const players = names.map(() => connect(url));
+  const tickets: Ticket[] = [];
+  for (const [i, { socket }] of players.entries()) {
+    const reply =
+      i === 0
+        ? await socket.emitWithAck("createRoom", { name: names[i]!, isPublic: false })
+        : await socket.emitWithAck("joinRoom", { code: tickets[0]!.code, name: names[i]! });
+    tickets.push(getTicket(reply));
+  }
+  return { players, tickets };
+}
+
+async function startGame(url: string, names: string[]) {
+  const table = await openTable(url, names);
+  expect(await table.players[0]!.socket.emitWithAck("startGame")).toEqual({ isOk: true });
+  await vi.waitFor(() => table.players.forEach((player) => expect(last(player).game).not.toBeNull()));
+  const actor = table.players[getActor(game(table.players[0]!))]!;
+  const other = table.players.find((player) => player !== actor)!;
+  return { ...table, actor, other };
+}
+
+describe("a room", () => {
+  it("shows everybody who has joined", async () => {
+    const { players } = await openTable(await startServer(), ["Anna", "David"]);
+    await vi.waitFor(() => expect(last(players[0]!).players).toHaveLength(2));
+    expect(last(players[0]!)).toMatchObject({ seat: 0, host: 0, game: null });
+    expect(last(players[1]!)).toMatchObject({ seat: 1, host: 0 });
+  });
+
+  it("refuses wrong codes, taken names and bad messages", async () => {
+    const url = await startServer();
+    const { tickets } = await openTable(url, ["Anna"]);
+    const { socket } = connect(url);
+    const { code } = tickets[0]!;
+    const error = (error: string) => ({ isOk: false, error });
+    expect(await socket.emitWithAck("joinRoom", { code: "ZZZZZ", name: "Leo" })).toEqual(error("roomNotFound"));
+    expect(await socket.emitWithAck("joinRoom", { code, name: "anna" })).toEqual(error("nameTaken"));
+    expect(await socket.emitWithAck("joinRoom", { code, name: " " })).toEqual(error("badRequest"));
+    expect(await socket.emitWithAck("createRoom", null as never)).toEqual(error("badRequest"));
+    expect(await socket.emitWithAck("act", { type: "roll" })).toEqual(error("roomNotFound"));
+    // The code may be typed in small letters.
+    expect(await socket.emitWithAck("joinRoom", { code: code.toLowerCase(), name: "Leo" })).toMatchObject({ isOk: true });
+  });
+
+  it("is started by the host, with two players or more", async () => {
+    const url = await startServer();
+    const { players, tickets } = await openTable(url, ["Anna"]);
+    expect(await players[0]!.socket.emitWithAck("startGame")).toMatchObject({ error: "needMorePlayers" });
+    const { socket } = connect(url);
+    await socket.emitWithAck("joinRoom", { code: tickets[0]!.code, name: "David" });
+    expect(await socket.emitWithAck("startGame")).toMatchObject({ error: "notHost" });
+  });
+
+  it("gets a new host when the first one leaves", async () => {
+    const { players } = await openTable(await startServer(), ["Anna", "David", "Leo"]);
+    await players[0]!.socket.emitWithAck("leaveRoom");
+    await vi.waitFor(() => expect(last(players[1]!)).toMatchObject({ seat: 0, host: 0 }));
+    expect(last(players[1]!).players).toHaveLength(2);
+  });
+
+  it("is found by strangers only when it is public and waits for players", async () => {
+    const url = await startServer();
+    const { players, tickets } = await openTable(url, ["Anna", "David"]);
+    const stranger = connect(url);
+    const list = async () => {
+      const reply = await stranger.socket.emitWithAck("listRooms", { search: "" });
+      return reply.isOk ? reply.rooms : null;
+    };
+    expect(await list()).toEqual([]);
+    expect(await players[1]!.socket.emitWithAck("setPublic", true)).toMatchObject({ error: "notHost" });
+    expect(await players[0]!.socket.emitWithAck("setPublic", true)).toEqual({ isOk: true });
+    expect(await list()).toEqual([{ code: tickets[0]!.code, host: "Anna", players: 2 }]);
+
+    await players[0]!.socket.emitWithAck("startGame");
+    expect(await list()).toEqual([]);
+  });
+
+  it("gathers strangers who want a quick game", async () => {
+    const url = await startServer();
+    const quick = async (name: string) =>
+      getTicket(await connect(url).socket.emitWithAck("quickPlay", { name })).code;
+    const first = await quick("Anna");
+    expect(await quick("David")).toBe(first);
+    // The same name cannot sit at one table twice.
+    expect(await quick("anna")).not.toBe(first);
+    // The fuller room is filled first.
+    expect(await quick("Leo")).toBe(first);
+  });
+
+  it("never brings strangers into a private room", async () => {
+    const url = await startServer();
+    const { tickets } = await openTable(url, ["Anna"]);
+    const reply = await connect(url).socket.emitWithAck("quickPlay", { name: "Leo" });
+    expect(getTicket(reply).code).not.toBe(tickets[0]!.code);
+  });
+
+  it("can be searched for by the name of its host", async () => {
+    const url = await startServer();
+    for (const name of ["Anna", "Hanna", "David"])
+      await connect(url).socket.emitWithAck("createRoom", { name, isPublic: true });
+    const reply = await connect(url).socket.emitWithAck("listRooms", { search: " ANN" });
+    expect(reply).toMatchObject({ isOk: true, total: 3 });
+    expect(reply.isOk && reply.rooms.map((room) => room.host).sort()).toEqual(["Anna", "Hanna"]);
+  });
+
+  it("cannot be opened from another web page", async () => {
+    const { socket } = connect(await startServer(), "https://example.com");
+    await expect(new Promise((_, reject) => socket.on("connect_error", reject))).rejects.toThrow();
+  });
+
+  it("stops a player who floods it", async () => {
+    const { players } = await openTable(await startServer(), ["Anna"]);
+    const replies = await Promise.all(
+      Array.from({ length: 60 }, () => players[0]!.socket.emitWithAck("startGame")),
+    );
+    expect(replies.at(-1)).toMatchObject({ error: "tooManyRequests" });
+  });
+});
+
+describe("an online game", () => {
+  it("lets only the player whose turn it is act, and throws the dice itself", async () => {
+    const { actor, other } = await startGame(await startServer(), ["Anna", "David"]);
+    expect(await other.socket.emitWithAck("act", { type: "roll" })).toMatchObject({ error: "notYourTurn" });
+    const cheat = { type: "roll", dice: [6, 6] } as unknown as OnlineAction;
+    expect(await actor.socket.emitWithAck("act", cheat)).toMatchObject({ error: "badRequest" });
+
+    expect(await actor.socket.emitWithAck("act", { type: "roll" })).toEqual({ isOk: true });
+    await vi.waitFor(() => expect(last(other).roll).not.toBeNull());
+    expect(last(other).roll).toEqual(game(other).dice);
+  });
+
+  it("never shows the next cards", async () => {
+    const { players } = await startGame(await startServer(), ["Anna", "David"]);
+    expect(game(players[0]!).decks).toEqual({ fortune: [], treasury: [] });
+  });
+
+  it("gives the seat back after a lost connection", async () => {
+    const url = await startServer();
+    const { players, tickets } = await startGame(url, ["Anna", "David"]);
+    players[1]!.socket.disconnect();
+    await vi.waitFor(() => expect(last(players[0]!).players[1]!.isConnected).toBe(false));
+
+    const again = connect(url);
+    expect(await again.socket.emitWithAck("resumeRoom", { ...tickets[1]!, isSameTab: true })).toEqual({ isOk: true });
+    await vi.waitFor(() => expect(last(again)).toMatchObject({ seat: 1 }));
+    expect(game(again).players).toHaveLength(2);
+    expect(last(players[0]!).players[1]!.isConnected).toBe(true);
+  });
+
+  it("keeps one browser tab per seat", async () => {
+    const url = await startServer();
+    const { players, tickets } = await startGame(url, ["Anna", "David"]);
+    const tab = connect(url);
+    expect(await tab.socket.emitWithAck("resumeRoom", { ...tickets[1]!, isSameTab: false })).toMatchObject({ error: "seatTaken" });
+    expect(await tab.socket.emitWithAck("resumeRoom", { ...tickets[1]!, isSameTab: true })).toEqual({ isOk: true });
+    await vi.waitFor(() => expect(players[1]!.wasReplaced).toBe(true));
+    // The old tab closing must not take the seat away.
+    players[1]!.socket.disconnect();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(last(players[0]!).players[1]!.isConnected).toBe(true);
+  });
+
+  it("goes on when a player leaves, and ends with the last one", async () => {
+    const { players } = await startGame(await startServer(), ["Anna", "David", "Leo"]);
+    await players[0]!.socket.emitWithAck("leaveRoom");
+    await vi.waitFor(() => expect(game(players[1]!).players[0]!.isBankrupt).toBe(true));
+    expect(game(players[1]!).phase).not.toBe("over");
+    await players[1]!.socket.emitWithAck("leaveRoom");
+    await vi.waitFor(() => expect(game(players[2]!)).toMatchObject({ phase: "over", current: 2 }));
+  });
+
+  it("can be played again by those who stayed", async () => {
+    const { players } = await startGame(await startServer(), ["Anna", "David", "Leo"]);
+    const [anna, david, leo] = players as [Player, Player, Player];
+    // David stays at the table but is out, so the game ends without him leaving it.
+    await leo.socket.emitWithAck("leaveRoom");
+    expect(await anna.socket.emitWithAck("startGame")).toMatchObject({ error: "alreadyStarted" });
+    await david.socket.emitWithAck("leaveRoom");
+    await vi.waitFor(() => expect(game(anna).phase).toBe("over"));
+    expect(await anna.socket.emitWithAck("startGame")).toMatchObject({ error: "needMorePlayers" });
+  });
+
+  it("plays for somebody who does not answer", async () => {
+    const { players } = await startGame(await startServer({ turn: 40, quick: 20 }), ["Anna", "David"]);
+    await vi.waitFor(() => expect(game(players[0]!).log.filter((e) => e.type === "rolled").length).toBeGreaterThan(4), 5000);
+  });
+
+  it("removes a player who does not come back", async () => {
+    const { players } = await startGame(await startServer({ leave: 60 }, 20), ["Anna", "David", "Leo"]);
+    players[2]!.socket.disconnect();
+    await vi.waitFor(() => expect(game(players[0]!).players[2]!.isBankrupt).toBe(true));
+  });
+
+  it("is closed when everybody is gone", async () => {
+    const url = await startServer({ empty: 40 }, 20);
+    const { players } = await startGame(url, ["Anna", "David"]);
+    for (const { socket } of players) socket.disconnect();
+    await vi.waitFor(async () => expect(await (await fetch(url)).json()).toMatchObject({ rooms: 0 }));
+  });
+
+  it("keeps all players at the same state for hundreds of moves", async () => {
+    const { players } = await startGame(await startServer(), ["Anna", "David", "Leo"]);
+    for (let i = 0; i < 300 && game(players[0]!).phase !== "over"; i++) {
+      const before = players.map((player) => player.views.length);
+      const state = game(players[0]!);
+      const idle = getIdleAction(state, rollDice());
+      const { current } = state;
+      const canBuy = state.phase === "buy" && !state.auction && !state.debts.length;
+      const action: OnlineAction =
+        canBuy && state.players[current]!.cash > 450 ? { type: "buy" } : idle.type === "roll" ? { type: "roll" } : idle;
+      let reply = await players[getActor(state)]!.socket.emitWithAck("act", action);
+      // The test is faster than any person, so it has to slow down.
+      while (!reply.isOk && reply.error === "tooManyRequests") {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        reply = await players[getActor(state)]!.socket.emitWithAck("act", action);
+      }
+      expect(reply).toEqual({ isOk: true });
+      await vi.waitFor(() => players.forEach((p, n) => expect(p.views.length).toBeGreaterThan(before[n]!)), { interval: 1 });
+      expect(game(players[1]!)).toEqual(game(players[0]!));
+      expect(game(players[2]!)).toEqual(game(players[0]!));
+    }
+    expect(game(players[0]!).log.length).toBe(100);
+  }, 30_000);
+});

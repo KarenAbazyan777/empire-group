@@ -2,6 +2,7 @@
 
 import { JAIL_POSITION, getActor, getOwnedTiles, getTile, type GameState } from "@empire/game";
 import { getLogText } from "@/i18n";
+import { useOnlineStore } from "@/store/online-store";
 import { useMessages } from "@/store/settings-store";
 import { Button } from "./button";
 import { LanguagePicker } from "./language-picker";
@@ -18,6 +19,8 @@ type SidePanelProps = { game: GameState; onNewGame: () => void; onRules: () => v
 export function SidePanel({ game, onNewGame, onRules }: SidePanelProps) {
   const t = useMessages();
   const actor = getActor(game);
+  const room = useOnlineStore((store) => store.room);
+  const isAway = (id: number) => room?.players[id]?.isConnected === false;
 
   return (
     <aside className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 text-xs landscape:h-[calc(100dvh-1rem)] landscape:max-w-xs phone-flat:h-[calc(100dvh-0.5rem)] phone-flat:max-w-[min(20rem,85dvh)] phone-flat:gap-1">
@@ -27,7 +30,8 @@ export function SidePanel({ game, onNewGame, onRules }: SidePanelProps) {
           <li
             key={id}
             aria-current={id === actor}
-            className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 rounded-lg border-2 bg-panel px-1 py-1 phone:gap-x-0.5 phone:px-1 phone:py-0.5 ${id === actor ? "border-action shadow-[0_0_0_1px_var(--color-action)]" : "border-line"} ${player.isBankrupt ? "line-through opacity-50" : ""}`}
+            title={isAway(id) ? t.online.away : room?.seat === id ? t.online.you : undefined}
+            className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 rounded-lg border-2 px-1 py-1 phone:gap-x-0.5 phone:px-1 phone:py-0.5 ${id === actor ? "border-action shadow-[0_0_0_1px_var(--color-action)]" : "border-line"} ${room?.seat === id ? "bg-card-treasury" : "bg-panel"} ${player.isBankrupt ? "line-through opacity-50" : isAway(id) ? "border-dashed opacity-60" : ""}`}
           >
             <span
               aria-hidden
@@ -77,7 +81,7 @@ export function SidePanel({ game, onNewGame, onRules }: SidePanelProps) {
           {t.rules.title}
         </Button>
         <Button variant="ghost" className="flex-1 phone:px-1 phone-flat:py-1 phone-flat:text-[0.65rem]" onClick={onNewGame}>
-          {t.panel.newGame}
+          {room ? t.online.leave : t.panel.newGame}
         </Button>
         <SoundButton className="phone:px-1.5 phone-flat:py-1" />
         <LanguagePicker />

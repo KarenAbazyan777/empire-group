@@ -62,7 +62,7 @@ export type Move = {
 /** What happened in the game. The interface turns it into text. */
 export type LogEvent =
   | {
-      type: "started" | "passedStart" | "wentToJail" | "usedJailCard" | "wentBankrupt" | "won";
+      type: "started" | "passedStart" | "wentToJail" | "usedJailCard" | "wentBankrupt" | "leftGame" | "won";
       player: PlayerId;
     }
   | { type: "rolled"; player: PlayerId; dice: Dice }

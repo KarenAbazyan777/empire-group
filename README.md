@@ -4,7 +4,7 @@ A property trading board game for 2–8 players in the browser: buy cities, buil
 
 **[Play it here](https://play-empiregroup.vercel.app/)**
 
-> **Status:** the full game works for several players on **one device**. Online rooms are the next step, see [Roadmap](#roadmap).
+> **Status:** the full game works on **one device** and **online**. Chat is the next step, see [Roadmap](#roadmap). The online server runs on a free plan and sleeps when nobody plays, so the first connection can take about a minute.
 
 ![The game on a laptop](docs/laptop.png)
 
@@ -13,6 +13,8 @@ A property trading board game for 2–8 players in the browser: buy cities, buil
 ## Features
 
 - **Complete rules:** buying, auctions, rent, houses and hotels with a limited supply, mortgages, trades with an offer and an answer, jail, 32 cards, debts and bankruptcy.
+- **Online rooms** for 2–8 players: private ones by link or code, public ones in a searchable list, and a quick game that finds a free seat with one click.
+- **Nobody waits forever online:** a turn has a time limit, a reload or a lost connection brings you back to your seat, and a player who stays away is taken out of the game.
 - **3D dice and pieces** made with CSS transforms and SVG, without a 3D library. Reduced motion is respected.
 - **Sound effects** made in code with the Web Audio API, without audio files, and a button to mute them.
 - **Three languages:** English, Russian and Armenian, including the cards, the game log and the rules.
@@ -21,22 +23,26 @@ A property trading board game for 2–8 players in the browser: buy cities, buil
 
 ## Tech stack
 
-TypeScript · Next.js 16 · React 19 · Tailwind CSS 4 · Zustand · Vitest · pnpm workspaces
+TypeScript · Next.js 16 · React 19 · Tailwind CSS 4 · Zustand · Node.js · Socket.IO · Zod · Vitest · pnpm workspaces
 
 ## How it is built
 
 ```
-packages/game   the rules, plain TypeScript without React or the browser
-apps/web        the interface, Next.js
+packages/game       the rules, plain TypeScript without React or the browser
+packages/protocol   the messages between the browser and the server, checked with Zod
+apps/server         the online rooms, Node.js and Socket.IO
+apps/web            the interface, Next.js
 ```
 
-- The rules are one pure function, `applyAction(state, action)`, which returns the next state or throws an error with a code. The dice are part of the action, so every game can be repeated exactly, and an online server will be able to run the same code.
+- The rules are one pure function, `applyAction(state, action)`, which returns the next state or throws an error with a code. The dice are part of the action, so every game can be repeated exactly, and the online server runs the same code as the browser.
+- Online, the server decides everything: it throws the dice, checks whose turn it is and sends each player the new state, without the order of the cards. The browser only asks for a move.
+- Rooms live in the memory of the server, so a restart of the server ends the online games.
 - The rules package contains no text for the player, only events and codes. The web app translates them.
 - The state also lists the moves of the last action, and the interface plays them as an animation.
 
 ## Tests
 
-`pnpm test` runs unit tests for the board, the rules and the translations. It also plays 60 random games from fixed seeds and checks after the moves that the state is still valid.
+`pnpm test` runs unit tests for the board, the rules, the rooms, the server with real connections, and the translations. It also plays 60 random games from fixed seeds and checks after the moves that the state is still valid.
 
 ## Run it
 
@@ -44,7 +50,7 @@ You need Node.js and pnpm.
 
 ```bash
 pnpm install
-pnpm dev        # http://localhost:3000
+pnpm dev        # the site on http://localhost:3000, the server on port 4000
 ```
 
 ```bash
@@ -53,6 +59,15 @@ pnpm lint
 pnpm build
 pnpm typecheck  # after a build, which generates the route types
 ```
+
+## Deploy
+
+The site is on Vercel (root directory `apps/web`), the server on Render ([render.yaml](render.yaml)).
+
+| Variable | Where | Value |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SERVER_URL` | site | the address of the server; without it the online game is hidden |
+| `WEB_ORIGINS` | server | the addresses of the site, separated by commas |
 
 ## Differences from the classic rules
 
@@ -69,7 +84,7 @@ I used AI (Claude Code) as a tool while building this project, including for wri
 
 - [x] Board, rules and tests
 - [x] Local game, three languages, 3D dice
-- [ ] Online rooms
+- [x] Online rooms
 - [ ] Text chat
 - [ ] Voice chat
 - [ ] Accounts

@@ -1,5 +1,6 @@
-import { applyAction, createGame, rollDice } from "./engine";
+import { applyAction, createGame, leaveGame, rollDice } from "./engine";
 import { GameError } from "./errors";
+import { getIdleAction } from "./idle";
 import { HOTEL_LIMIT, HOUSE_LIMIT, countBuildings, getActor, getOwnedTiles, whyNotBuild, whyNotMortgage, whyNotSellBuilding, whyNotUnmortgage } from "./rules";
 import type { Action, GameState } from "./state";
 
@@ -97,6 +98,28 @@ export function simulateGames(firstSeed: number, count: number): number {
     let state = createGame(names, random);
     for (let i = 0; i < 3000 && state.phase !== "over"; i++) {
       state = step(state, random);
+      checkInvariants(state);
+    }
+    if (state.phase === "over") finished++;
+  }
+  return finished;
+}
+
+/**
+ * Like an online game: some players do not answer and some walk away. Returns
+ * how many games had a winner.
+ */
+export function simulateAbsentPlayers(firstSeed: number, count: number): number {
+  let finished = 0;
+  for (let seed = firstSeed; seed < firstSeed + count; seed++) {
+    const random = seeded(seed);
+    const names = Array.from({ length: 2 + (seed % 7) }, (_, i) => `P${i}`);
+    let state = createGame(names, random);
+    for (let i = 0; i < 1500 && state.phase !== "over"; i++) {
+      const id = Math.floor(random() * names.length);
+      if (random() < 0.004 && !state.players[id]!.isBankrupt) state = leaveGame(state, id);
+      else if (random() < 0.3) state = applyAction(state, getIdleAction(state, rollDice(random)));
+      else state = step(state, random);
       checkInvariants(state);
     }
     if (state.phase === "over") finished++;

@@ -7,10 +7,12 @@ import {
   getOwnable,
   type GameState,
 } from "@empire/game";
-import { getCardText, getReasonText, getTileName } from "@/i18n";
-import { useGameStore, type Roll } from "@/store/game-store";
+import { getCardText, getErrorText, getReasonText, getTileName } from "@/i18n";
+import { useCanAct, useGameStore, type Roll } from "@/store/game-store";
+import { useOnlineStore } from "@/store/online-store";
 import { useMessages } from "@/store/settings-store";
 import { Button } from "./button";
+import { Countdown } from "./countdown";
 import { Dice } from "./dice";
 import { PLAYER_COLORS } from "./player-colors";
 
@@ -29,6 +31,7 @@ type ActionPanelProps = {
 export function ActionPanel({ game, roll, showsCard, onTrade }: ActionPanelProps) {
   const t = useMessages();
   const error = useGameStore((store) => store.error);
+  const canAct = useCanAct();
   const actor = getActor(game);
   const player = game.players[actor]!;
   const dice = roll?.dice ?? game.dice;
@@ -48,6 +51,7 @@ export function ActionPanel({ game, roll, showsCard, onTrade }: ActionPanelProps
         />
         <span className="min-w-0 truncate">{player.name}</span>
         <span className="font-sans text-[0.85em] font-extrabold text-accent">${player.cash}</span>
+        {!roll && <Countdown />}
       </p>
       {dice && game.phase !== "over" && (
         <div className={!roll && hasLongText ? "@max-[21rem]:hidden" : ""}>
@@ -60,13 +64,58 @@ export function ActionPanel({ game, roll, showsCard, onTrade }: ActionPanelProps
           {getCardText(t, card.deck, card.card)}
         </p>
       )}
-      {!roll && <Actions game={game} onTrade={onTrade} />}
+      {!roll && (canAct ? <Actions game={game} onTrade={onTrade} /> : <Waiting game={game} />)}
       {error && (
         <p role="alert" className="text-accent">
-          {t.errors[error]}
+          {getErrorText(t, error)}
         </p>
       )}
     </div>
+  );
+}
+
+/** The end of the game. In a room the host can start the next one. */
+function GameOver() {
+  const t = useMessages();
+  const { room, start, error } = useOnlineStore();
+  const isAlone = room?.players.filter((player) => player.isConnected).length === 1;
+
+  return (
+    <>
+      <p className="font-display text-xl font-bold text-accent @xl:text-4xl">{t.status.wins}</p>
+      {room &&
+        (isAlone ? null : room.seat === room.host ? (
+          <Button onClick={() => void start()}>{t.online.playAgain}</Button>
+        ) : (
+          <p>{t.online.waitForHost(room.players[room.host]?.name ?? "")}</p>
+        ))}
+      {error && <p role="alert">{getErrorText(t, error)}</p>}
+    </>
+  );
+}
+
+/** What another player is busy with, in an online game. */
+function Waiting({ game }: { game: GameState }) {
+  const t = useMessages();
+  const actor = game.players[getActor(game)]!;
+  if (game.phase === "over") return <GameOver />;
+
+  const debt = game.debts[0];
+  const { auction } = game;
+  return (
+    <>
+      {!game.trade && debt && <p>{t.status.owes(debt.amount, getReasonText(t, debt.reason))}</p>}
+      {!game.trade && !debt && auction && (
+        <p>
+          {t.actions.auction} · <b>{getTileName(t, auction.tile)}</b>
+          <br />
+          {auction.bidder === null
+            ? t.status.noBids
+            : t.status.highestBid(game.players[auction.bidder]!.name, auction.bid)}
+        </p>
+      )}
+      <p>{t.online.waiting(actor.name)}</p>
+    </>
   );
 }
 
@@ -85,11 +134,7 @@ function Actions({ game, onTrade }: { game: GameState; onTrade: () => void }) {
   );
 
   if (game.phase === "over")
-    return (
-      <p className="font-display text-xl font-bold text-accent @xl:text-4xl">
-        {t.status.wins}
-      </p>
-    );
+    return <GameOver />;
   if (game.trade) return <p>{t.status.mustAnswerTrade}</p>;
 
   if (debt) {

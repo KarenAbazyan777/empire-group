@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useGameStore } from "@/store/game-store";
+import { useCanAct, useGameStore } from "@/store/game-store";
+import { useOnlineStore } from "@/store/online-store";
 import { MESSAGES } from "@/i18n";
 import { useSettingsStore } from "@/store/settings-store";
 import { ActionPanel } from "./action-panel";
@@ -21,6 +22,8 @@ export function Game() {
   const game = useGameStore((store) => store.game);
   const quit = useGameStore((store) => store.quit);
   const locale = useSettingsStore((store) => store.locale);
+  const { room, invite, status, init, leave } = useOnlineStore();
+  const canAct = useCanAct();
   const { roll, moving, showsCard } = useRollAnimation();
   useSounds();
   const [modal, setModal] = useState<OpenModal>(null);
@@ -29,7 +32,8 @@ export function Game() {
   useEffect(() => {
     void useGameStore.persist.rehydrate();
     void useSettingsStore.persist.rehydrate();
-  }, []);
+    init();
+  }, [init]);
 
   useEffect(() => {
     if (locale) document.documentElement.lang = locale;
@@ -46,10 +50,14 @@ export function Game() {
   const t = MESSAGES[locale];
 
 
-  if (!game) return <SetupScreen />;
+  // Somebody who opened an invitation sees it before their own saved game.
+  if (!game || (invite && !room)) return <SetupScreen />;
 
   function handleNewGame() {
-    if (window.confirm(t.panel.confirmNewGame)) quit();
+    if (room) {
+      const isPlaying = game?.phase !== "over" && !game?.players[room.seat]?.isBankrupt;
+      if (!isPlaying || window.confirm(t.online.confirmLeave)) leave();
+    } else if (window.confirm(t.panel.confirmNewGame)) quit();
   }
 
   return (
@@ -67,11 +75,19 @@ export function Game() {
         />
       </Board>
       <SidePanel game={game} onNewGame={handleNewGame} onRules={() => setModal({ type: "rules" })} />
-      {game.trade ? (
+      {status === "lost" && (
+        <p
+          role="alert"
+          className="fixed inset-x-0 top-2 z-50 mx-auto w-fit rounded-full border-2 border-ink bg-card-treasury px-4 py-1 text-sm font-bold text-ink shadow-lg"
+        >
+          {t.online.lost}
+        </p>
+      )}
+      {game.trade && canAct ? (
         <TradeOfferModal game={game} trade={game.trade} />
       ) : modal?.type === "tile" ? (
         <TileModal game={game} index={modal.index} onClose={close} />
-      ) : modal?.type === "trade" ? (
+      ) : modal?.type === "trade" && canAct ? (
         <TradeModal game={game} onClose={close} />
       ) : modal?.type === "rules" ? (
         <RulesModal onClose={close} />

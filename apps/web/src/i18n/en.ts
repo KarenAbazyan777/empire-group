@@ -1,4 +1,5 @@
 import type { ErrorCode } from "@empire/game";
+import type { OnlineErrorCode } from "@empire/protocol";
 
 const errors: Record<ErrorCode, string> = {
   alreadyHotel: "There is already a hotel",
@@ -27,6 +28,21 @@ const errors: Record<ErrorCode, string> = {
   wrongPlayer: "Choose another player",
   wrongPlayerCount: "The game needs 2 to 8 players",
   wrongTrade: "This trade is not possible",
+};
+
+const onlineErrors: Record<OnlineErrorCode, string> = {
+  badRequest: "Something went wrong. Reload the page.",
+  tooManyRequests: "Too fast. Try again in a second.",
+  serverFull: "All rooms are taken. Try again later.",
+  roomNotFound: "This room does not exist any more.",
+  roomFull: "The room is full.",
+  alreadyStarted: "The game has already started.",
+  nameTaken: "This name is taken in the room.",
+  seatTaken: "You opened this game in another tab.",
+  notHost: "Only the host can start the game.",
+  needMorePlayers: "At least 2 players are needed.",
+  notYourTurn: "It is not your turn.",
+  noConnection: "The server does not answer. Try again.",
 };
 
 /** English is the source: the other languages must have the same keys. */
@@ -114,13 +130,44 @@ export const en = {
     ],
   },
   setup: {
-    intro: "Buy cities, build hotels and be the last one standing. 2 to 8 players on one device.",
+    intro: "Buy cities, build hotels and be the last one standing. 2 to 8 players.",
     player: (n: number) => `Player ${n}`,
     nameOf: (n: number) => `Name of player ${n}`,
     remove: (n: number) => `Remove player ${n}`,
     uniqueNames: "Every player needs a different name.",
     addPlayer: "Add player",
     start: "Start game",
+  },
+  online: {
+    oneDevice: "One device",
+    online: "Online",
+    yourName: "Your name",
+    create: "Create a room",
+    code: "Room code",
+    join: "Join",
+    invited: "You are invited to room",
+    connecting: "Connecting… The first time it can take a minute.",
+    isPublic: "Open to everybody",
+    quickPlay: "Quick game",
+    search: "Search by name",
+    notFound: "Nobody with this name.",
+    openGames: "Open games",
+    nameFirst: "write your name to join",
+    noGames: "No open games now. Create one!",
+    searching: "Looking for open games…",
+    share: "Share link",
+    copied: "Copied!",
+    waitForPlayers: "Send the link to your friends. The game needs 2 players.",
+    count: (n: number, max: number) => `${n} of ${max} players are here.`,
+    waitForHost: (p: string) => `Waiting for ${p} to start the game.`,
+    leave: "Leave",
+    confirmLeave: "Leave the game? Your cities will be auctioned.",
+    waiting: (p: string) => `Waiting for ${p}…`,
+    you: "You",
+    away: "No connection",
+    lost: "Connection lost. Trying again…",
+    playAgain: "Play again",
+    errors: onlineErrors,
   },
   panel: {
     log: "Game log",
@@ -200,6 +247,7 @@ export const en = {
     wentToJail: (p: string) => `${p} goes to jail`,
     usedJailCard: (p: string) => `${p} used a jail card`,
     wentBankrupt: (p: string) => `${p} is bankrupt`,
+    leftGame: (p: string) => `${p} left the game`,
     won: (p: string) => `${p} wins the game`,
     rolled: (p: string, a: number, b: number) => `${p} rolled ${a} and ${b}`,
     landed: (p: string, tile: string) => `${p} landed on ${tile}`,

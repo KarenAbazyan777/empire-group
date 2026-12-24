@@ -1,0 +1,234 @@
+import { GameError } from "@empire/game";
+import {
+  CODE_LENGTH,
+  createRequest,
+  joinRequest,
+  listRequest,
+  onlineAction,
+  quickRequest,
+  resumeRequest,
+  type ClientEvents,
+  type OpenRoom,
+  type Reply,
+  type RoomList,
+  type ServerEvents,
+} from "@empire/protocol";
+import { randomInt } from "node:crypto";
+import { createServer } from "node:http";
+import { Server } from "socket.io";
+import { ZodError, z } from "zod";
+import { DEFAULT_TIMES, Room, RoomError, type Connection, type Times } from "./room";
+
+/** Without letters and digits that look alike. */
+const CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const MAX_ROOMS = 1000;
+/** A player who sends more than this many messages in a second is ignored. */
+const MAX_MESSAGES = 15;
+const MAX_LISTED = 30;
+
+type Options = { origins: string[]; times?: Times; sweepEvery?: number };
+
+export function createGameServer({
+  origins,
+  times = DEFAULT_TIMES,
+  sweepEvery = 15_000,
+}: Options) {
+  const rooms = new Map<string, Room>();
+
+  // Hosting services ask this address whether the server is alive.
+  const http = createServer((_, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ status: "ok", rooms: rooms.size }));
+  });
+  const io = new Server<ClientEvents, ServerEvents>(http, {
+    cors: { origin: origins },
+    // CORS does not stop web sockets, so the page is checked here as well.
+    allowRequest: (request, callback) => {
+      const { origin } = request.headers;
+      callback(null, origin === undefined || origins.includes(origin));
+    },
+    maxHttpBufferSize: 10_000,
+  });
+
+  function openRoom(isPublic: boolean): Room {
+    if (rooms.size >= MAX_ROOMS) throw new RoomError("serverFull");
+    let code;
+    do {
+      code = Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
+    } while (rooms.has(code));
+    const room = new Room(code, isPublic, times);
+    rooms.set(code, room);
+    return room;
+  }
+
+  function findRoom(code: string): Room {
+    const room = rooms.get(code);
+    if (!room) throw new RoomError("roomNotFound");
+    return room;
+  }
+
+  /** The public rooms that wait for players, the fullest first. */
+  function getOpenRooms(): OpenRoom[] {
+    return [...rooms.values()]
+      .flatMap((room) => room.getListing() ?? [])
+      .sort((a, b) => b.players - a.players);
+  }
+
+  function listRooms(search: string): RoomList {
+    const open = getOpenRooms();
+    const wanted = search.trim().toLowerCase();
+    const found = open.filter(({ host }) => host.toLowerCase().includes(wanted));
+    return { rooms: found.slice(0, MAX_LISTED), total: open.length };
+  }
+
+  /** Strangers gather in one room instead of waiting alone in many. */
+  function joinAnyRoom(name: string, connection: Connection) {
+    for (const { code } of getOpenRooms()) {
+      const room = findRoom(code);
+      try {
+        return { room, token: room.join(name, connection) };
+      } catch (error) {
+        // Somebody there has the same name, so the next room is tried.
+        if (!(error instanceof RoomError)) throw error;
+      }
+    }
+    const room = openRoom(true);
+    return { room, token: room.join(name, connection) };
+  }
+
+  io.on("connection", (socket) => {
+    let room: Room | null = null;
+    let messages = 0;
+    let second = 0;
+
+    const connection: Connection = {
+      send: (view) => socket.emit("room", view),
+      replaced: () => {
+        room = null;
+        socket.emit("replaced");
+      },
+    };
+
+    /** Runs a request and turns every expected error into a reply. */
+    function answer<T extends object>(ack: unknown, run: () => T) {
+      if (typeof ack !== "function") return;
+      const reply = ack as (reply: Reply<T>) => void;
+      const now = Math.floor(Date.now() / 1000);
+      messages = now === second ? messages + 1 : 1;
+      second = now;
+      try {
+        if (messages > MAX_MESSAGES) throw new RoomError("tooManyRequests");
+        reply({ isOk: true, ...run() });
+      } catch (error) {
+        if (error instanceof RoomError || error instanceof GameError)
+          reply({ isOk: false, error: error.code });
+        else {
+          if (!(error instanceof ZodError)) console.error(error);
+          reply({ isOk: false, error: "badRequest" });
+        }
+      }
+    }
+
+    function getRoom(): Room {
+      if (!room) throw new RoomError("roomNotFound");
+      return room;
+    }
+
+    function assertNoRoom() {
+      if (room) throw new RoomError("badRequest");
+    }
+
+    socket.on("createRoom", (request, ack) =>
+      answer(ack, () => {
+        assertNoRoom();
+        const { name, isPublic } = createRequest.parse(request);
+        room = openRoom(isPublic);
+        return { ticket: { code: room.code, token: room.join(name, connection) } };
+      }),
+    );
+
+    socket.on("joinRoom", (request, ack) =>
+      answer(ack, () => {
+        assertNoRoom();
+        const { code, name } = joinRequest.parse(request);
+        const found = findRoom(code);
+        const token = found.join(name, connection);
+        room = found;
+        return { ticket: { code, token } };
+      }),
+    );
+
+    socket.on("resumeRoom", (request, ack) =>
+      answer(ack, () => {
+        assertNoRoom();
+        const { code, token, isSameTab } = resumeRequest.parse(request);
+        const found = findRoom(code);
+        found.resume(token, isSameTab, connection);
+        room = found;
+        return {};
+      }),
+    );
+
+    socket.on("quickPlay", (request, ack) =>
+      answer(ack, () => {
+        assertNoRoom();
+        const { name } = quickRequest.parse(request);
+        const joined = joinAnyRoom(name, connection);
+        room = joined.room;
+        return { ticket: { code: room.code, token: joined.token } };
+      }),
+    );
+
+    socket.on("listRooms", (request, ack) =>
+      answer(ack, () => listRooms(listRequest.parse(request).search)),
+    );
+
+    socket.on("setPublic", (isPublic, ack) =>
+      answer(ack, () => {
+        getRoom().setPublic(connection, z.boolean().parse(isPublic));
+        return {};
+      }),
+    );
+
+    socket.on("startGame", (ack) =>
+      answer(ack, () => {
+        getRoom().start(connection);
+        return {};
+      }),
+    );
+
+    socket.on("act", (action, ack) =>
+      answer(ack, () => {
+        getRoom().act(connection, onlineAction.parse(action));
+        return {};
+      }),
+    );
+
+    socket.on("leaveRoom", (ack) =>
+      answer(ack, () => {
+        getRoom().leave(connection);
+        room = null;
+        return {};
+      }),
+    );
+
+    socket.on("disconnect", () => room?.disconnect(connection));
+  });
+
+  const sweeper = setInterval(() => {
+    for (const [code, room] of rooms) {
+      if (!room.sweep()) continue;
+      room.close();
+      rooms.delete(code);
+    }
+  }, sweepEvery);
+
+  return {
+    http,
+    close: async () => {
+      clearInterval(sweeper);
+      for (const room of rooms.values()) room.close();
+      await io.close();
+    },
+  };
+}

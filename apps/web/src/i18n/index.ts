@@ -1,4 +1,13 @@
-import { CARDS, getTile, type DebtReason, type Deck, type LogEvent, type Player } from "@empire/game";
+import {
+  CARDS,
+  getTile,
+  type DebtReason,
+  type Deck,
+  type ErrorCode,
+  type LogEvent,
+  type Player,
+} from "@empire/game";
+import type { OnlineErrorCode } from "@empire/protocol";
 import { en, type Messages } from "./en";
 import { hy } from "./hy";
 import { ru } from "./ru";
@@ -16,6 +25,10 @@ export function isLocale(value: unknown): value is Locale {
 /** The first browser language that the game supports. */
 export function detectLocale(languages: readonly string[]): Locale {
   return languages.map((language) => language.slice(0, 2)).find(isLocale) ?? "en";
+}
+
+export function getErrorText(t: Messages, error: ErrorCode | OnlineErrorCode): string {
+  return error in t.errors ? t.errors[error as ErrorCode] : t.online.errors[error as OnlineErrorCode];
 }
 
 /** The tile name in the player's language. */

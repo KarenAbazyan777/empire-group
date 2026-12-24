@@ -74,6 +74,7 @@ const EVENT_SOUNDS: Partial<Record<LogEvent["type"], Sound>> = {
   unmortgaged: "pay",
   auctionStarted: "auction",
   wentBankrupt: "bankrupt",
+  leftGame: "bankrupt",
   won: "win",
 };
 

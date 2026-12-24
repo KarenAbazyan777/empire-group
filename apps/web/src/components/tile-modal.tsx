@@ -14,7 +14,7 @@ import {
   type Tile,
 } from "@empire/game";
 import { getTileName, type Messages } from "@/i18n";
-import { useGameStore } from "@/store/game-store";
+import { useCanAct, useGameStore } from "@/store/game-store";
 import { useMessages } from "@/store/settings-store";
 import { Button } from "./button";
 import { Modal } from "./modal";
@@ -54,6 +54,7 @@ export function TileModal({ game, index, onClose }: TileModalProps) {
   const t = useMessages();
   const tile = getTile(index);
   const isRolling = useGameStore((store) => store.roll !== null);
+  const canAct = useCanAct();
   const holding = game.holdings[index];
   const description = getDescription(t, tile);
   const visitors = game.players.filter((p) => p.position === index && !p.isBankrupt);
@@ -94,7 +95,7 @@ export function TileModal({ game, index, onClose }: TileModalProps) {
                 ))}
               </tbody>
             </table>
-            {holding?.owner === getActor(game) && game.phase !== "over" && !isRolling && (
+            {canAct && holding?.owner === getActor(game) && game.phase !== "over" && !isRolling && (
               <ManageButtons game={game} index={index} />
             )}
           </>
