@@ -1,7 +1,7 @@
 "use client";
 
 import { BOARD } from "@empire/game";
-import { MAX_PLAYERS } from "@empire/protocol";
+import { MAX_PLAYERS } from "@empire/protocol/limits";
 import { useState, type FormEvent } from "react";
 import { useGameStore } from "@/store/game-store";
 import { SERVER_URL, useOnlineStore } from "@/store/online-store";

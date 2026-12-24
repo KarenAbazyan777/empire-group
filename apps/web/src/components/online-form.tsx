@@ -1,6 +1,6 @@
 "use client";
 
-import { CODE_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS } from "@empire/protocol";
+import { CODE_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS } from "@empire/protocol/limits";
 import { useEffect, useState } from "react";
 import { getErrorText } from "@/i18n";
 import { useOnlineStore } from "@/store/online-store";

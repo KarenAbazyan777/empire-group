@@ -31,7 +31,7 @@ type Options = { origins: string[]; times?: Times; sweepEvery?: number };
 export function createGameServer({
   origins,
   times = DEFAULT_TIMES,
-  sweepEvery = 15_000,
+  sweepEvery = 5000,
 }: Options) {
   const rooms = new Map<string, Room>();
 
@@ -48,6 +48,9 @@ export function createGameServer({
       callback(null, origin === undefined || origins.includes(origin));
     },
     maxHttpBufferSize: 10_000,
+    // A phone that vanished without a word is noticed after half a minute.
+    pingInterval: 10_000,
+    pingTimeout: 20_000,
   });
 
   function openRoom(isPublic: boolean): Room {
@@ -65,6 +68,11 @@ export function createGameServer({
     const room = rooms.get(code);
     if (!room) throw new RoomError("roomNotFound");
     return room;
+  }
+
+  /** Must come before the new seat, or a player could meet their own empty chair. */
+  function leavePrevious(previous: z.output<typeof createRequest>["previous"]) {
+    if (previous) rooms.get(previous.code)?.release(previous.token, previous.isSameTab);
   }
 
   /** The public rooms that wait for players, the fullest first. */
@@ -141,7 +149,8 @@ export function createGameServer({
     socket.on("createRoom", (request, ack) =>
       answer(ack, () => {
         assertNoRoom();
-        const { name, isPublic } = createRequest.parse(request);
+        const { name, isPublic, previous } = createRequest.parse(request);
+        leavePrevious(previous);
         room = openRoom(isPublic);
         return { ticket: { code: room.code, token: room.join(name, connection) } };
       }),
@@ -150,8 +159,9 @@ export function createGameServer({
     socket.on("joinRoom", (request, ack) =>
       answer(ack, () => {
         assertNoRoom();
-        const { code, name } = joinRequest.parse(request);
+        const { code, name, previous } = joinRequest.parse(request);
         const found = findRoom(code);
+        leavePrevious(previous);
         const token = found.join(name, connection);
         room = found;
         return { ticket: { code, token } };
@@ -172,7 +182,8 @@ export function createGameServer({
     socket.on("quickPlay", (request, ack) =>
       answer(ack, () => {
         assertNoRoom();
-        const { name } = quickRequest.parse(request);
+        const { name, previous } = quickRequest.parse(request);
+        leavePrevious(previous);
         const joined = joinAnyRoom(name, connection);
         room = joined.room;
         return { ticket: { code: room.code, token: joined.token } };
@@ -212,7 +223,10 @@ export function createGameServer({
       }),
     );
 
-    socket.on("disconnect", () => room?.disconnect(connection));
+    socket.on("disconnect", (reason) =>
+      // The web app says goodbye when its page is closed.
+      room?.disconnect(connection, reason === "client namespace disconnect"),
+    );
   });
 
   const sweeper = setInterval(() => {

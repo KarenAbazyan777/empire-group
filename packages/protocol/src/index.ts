@@ -1,11 +1,10 @@
 import type { Action, Dice, ErrorCode, GameState } from "@empire/game";
 import { z } from "zod";
+import { CODE_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS } from "./limits";
 
 /** What the web app and the server say to each other. */
 
-export const MAX_NAME_LENGTH = 12;
-export const MAX_PLAYERS = 8;
-export const CODE_LENGTH = 5;
+export * from "./limits";
 
 // ---------- From the player. The server trusts nothing, so all of it is checked. ----------
 
@@ -46,16 +45,19 @@ export const onlineAction: z.ZodType<OnlineAction> = z.discriminatedUnion("type"
 const name = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 const code = z.string().trim().toUpperCase().length(CODE_LENGTH);
 
-export const createRequest = z.strictObject({ name, isPublic: z.boolean() });
-export const quickRequest = z.strictObject({ name });
 export const listRequest = z.strictObject({ search: z.string().max(MAX_NAME_LENGTH) });
-export const joinRequest = z.strictObject({ code, name });
 export const resumeRequest = z.strictObject({
   code,
   token: z.string().max(64),
   /** Whether the seat may be taken over from a connection that still looks alive. */
   isSameTab: z.boolean(),
 });
+
+/** The seat this browser had before. Whoever goes to another room gives it up. */
+const previous = resumeRequest.optional();
+export const createRequest = z.strictObject({ name, isPublic: z.boolean(), previous });
+export const quickRequest = z.strictObject({ name, previous });
+export const joinRequest = z.strictObject({ code, name, previous });
 
 // ---------- From the server ----------
 

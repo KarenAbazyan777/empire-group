@@ -1,6 +1,7 @@
 "use client";
 
-import { MAX_PLAYERS, type RoomView } from "@empire/protocol";
+import type { RoomView } from "@empire/protocol";
+import { MAX_PLAYERS } from "@empire/protocol/limits";
 import { useState } from "react";
 import { getErrorText } from "@/i18n";
 import { useOnlineStore } from "@/store/online-store";

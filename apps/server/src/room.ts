@@ -27,6 +27,8 @@ export type Times = {
   quick: number;
   /** The same for a player without a connection. */
   absent: number;
+  /** After this long a player who closed the page before the game loses the seat. A reload is faster. */
+  closed: number;
   /** After this long without a connection a player is out. */
   leave: number;
   /** After this long without any player the room is closed. */
@@ -37,6 +39,7 @@ export const DEFAULT_TIMES: Times = {
   turn: 120_000,
   quick: 45_000,
   absent: 30_000,
+  closed: 15_000,
   leave: 5 * 60_000,
   empty: 15 * 60_000,
 };
@@ -53,6 +56,8 @@ type Seat = {
   connection: Connection | null;
   /** When the connection was lost. */
   lostAt: number;
+  /** The page was closed or reloaded. Otherwise the phone may only be asleep. */
+  hasClosed: boolean;
   hasLeft: boolean;
 };
 
@@ -88,7 +93,7 @@ export class Room {
     const isTaken = this.seats.some((seat) => seat.name.toLowerCase() === name.toLowerCase());
     if (isTaken) throw new RoomError("nameTaken");
     const token = randomBytes(24).toString("base64url");
-    this.seats.push({ name, token, connection, lostAt: 0, hasLeft: false });
+    this.seats.push({ name, token, connection, lostAt: 0, hasClosed: false, hasLeft: false });
     this.update();
     return token;
   }
@@ -104,15 +109,17 @@ export class Room {
     }
     const old = seat.connection;
     seat.connection = connection;
+    seat.hasClosed = false;
     old?.replaced();
     this.update();
   }
 
-  disconnect(connection: Connection) {
+  disconnect(connection: Connection, hasClosed: boolean) {
     const seat = this.seats.find((s) => s.connection === connection);
     if (!seat) return;
     seat.connection = null;
     seat.lostAt = Date.now();
+    seat.hasClosed = hasClosed;
     if (!this.hasConnections()) this.emptySince = Date.now();
     this.update();
   }
@@ -127,7 +134,8 @@ export class Room {
   getListing(): OpenRoom | null {
     const isOpen = this.isPublic && !this.game && this.seats.length < MAX_PLAYERS;
     if (!isOpen || !this.hasConnections()) return null;
-    return { code: this.code, host: this.seats[this.host]!.name, players: this.seats.length };
+    const players = this.seats.filter((seat) => seat.connection).length;
+    return { code: this.code, host: this.seats[this.host]!.name, players };
   }
 
   start(connection: Connection) {
@@ -152,8 +160,22 @@ export class Room {
     if (!this.hasConnections()) this.emptySince = Date.now();
   }
 
+  /** Gives up the seat of somebody who goes to another room, unless another tab still plays there. */
+  release(token: string, isSameTab: boolean) {
+    const id = this.seats.findIndex((seat) => seat.token === token && !seat.hasLeft);
+    const connection = this.seats[id]?.connection;
+    if (id < 0 || (connection && !isSameTab)) return;
+    this.remove(id);
+    connection?.replaced();
+    if (!this.hasConnections()) this.emptySince = Date.now();
+  }
+
   /** Called now and then. Returns whether the room can be closed. */
   sweep(): boolean {
+    const hasClosed = (seat: Seat) =>
+      !this.game && seat.hasClosed && !seat.connection && Date.now() - seat.lostAt >= this.times.closed;
+    for (let id; (id = this.seats.findIndex(hasClosed)) >= 0; ) this.remove(id);
+    if (this.seats.every((seat) => seat.hasLeft)) return true;
     if (!this.hasConnections()) return Date.now() - this.emptySince >= this.times.empty;
     const isGone = (seat: Seat) =>
       !seat.hasLeft && !seat.connection && Date.now() - seat.lostAt >= this.times.leave;

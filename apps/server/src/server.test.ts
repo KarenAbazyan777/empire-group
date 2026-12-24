@@ -274,3 +274,54 @@ describe("an online game", () => {
     expect(game(players[0]!).log.length).toBe(100);
   }, 30_000);
 });
+
+describe("a room before the game", () => {
+  const getRooms = async (url: string) => (await (await fetch(url)).json()).rooms as number;
+
+  it("disappears when its only player closes the page", async () => {
+    const url = await startServer({ closed: 40 }, 20);
+    const { players } = await openTable(url, ["Anna"]);
+    players[0]!.socket.disconnect();
+    await vi.waitFor(async () => expect(await getRooms(url)).toBe(0));
+  });
+
+  it("stays through a reload, and when a phone only falls asleep", async () => {
+    const url = await startServer({ closed: 150 }, 20);
+    const { players, tickets } = await openTable(url, ["Anna"]);
+    players[0]!.socket.disconnect();
+    const again = connect(url);
+    expect(await again.socket.emitWithAck("resumeRoom", { ...tickets[0]!, isSameTab: true })).toEqual({ isOk: true });
+    // The line is cut without a goodbye.
+    again.socket.io.engine.close();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(await getRooms(url)).toBe(1);
+  });
+
+  it("frees the seat of a player who closed the page", async () => {
+    const { players } = await openTable(await startServer({ closed: 40 }, 20), ["Anna", "David"]);
+    players[0]!.socket.disconnect();
+    await vi.waitFor(() => expect(last(players[1]!)).toMatchObject({ seat: 0, host: 0, players: [{ name: "David" }] }));
+  });
+
+  it("is left by a player who opens another one", async () => {
+    const url = await startServer({}, 20);
+    const { players, tickets } = await openTable(url, ["Anna"]);
+    players[0]!.socket.disconnect();
+    await vi.waitFor(async () => {
+      const previous = { ...tickets[0]!, isSameTab: false };
+      const reply = await connect(url).socket.emitWithAck("createRoom", { name: "Anna", isPublic: true, previous });
+      expect(getTicket(reply).code).not.toBe(tickets[0]!.code);
+    });
+    await vi.waitFor(async () => expect(await getRooms(url)).toBe(1));
+  });
+
+  it("is not left while another tab still sits there", async () => {
+    const url = await startServer({}, 20);
+    const { players, tickets } = await openTable(url, ["Anna"]);
+    const previous = { ...tickets[0]!, isSameTab: false };
+    await connect(url).socket.emitWithAck("createRoom", { name: "Anna", isPublic: false, previous });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(await getRooms(url)).toBe(2);
+    expect(players[0]!.wasReplaced).toBe(false);
+  });
+});

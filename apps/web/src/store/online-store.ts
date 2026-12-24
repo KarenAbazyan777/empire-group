@@ -32,7 +32,7 @@ type OnlineStore = {
   /** The room code from the link that was opened. */
   invite: string | null;
   error: OnlineErrorCode | ErrorCode | null;
-  /** Reads the link, and goes back to the room after a reload. */
+  /** Wakes the server, reads the link, and goes back to the room after a reload. */
   init: () => void;
   /** The public rooms, or null until the server has told them. */
   openRooms: RoomList | null;
@@ -54,17 +54,25 @@ function setLinkCode(code: string | null) {
   window.history.replaceState(null, "", url);
 }
 
-/** Two tabs may hold two seats, so the tab's own ticket comes first. */
-function readTicket(code: string): (Ticket & { isSameTab: boolean }) | null {
+/** The seat in this room, or in any. Two tabs may hold two seats, so the tab's own ticket comes first. */
+function readTicket(code?: string): (Ticket & { isSameTab: boolean }) | undefined {
   for (const storage of [sessionStorage, localStorage]) {
     try {
       const ticket = JSON.parse(storage.getItem(TICKET_KEY) ?? "null") as Ticket | null;
-      if (ticket?.code === code) return { ...ticket, isSameTab: storage === sessionStorage };
+      if (ticket && (!code || ticket.code === code)) return { ...ticket, isSameTab: storage === sessionStorage };
     } catch {
       // A broken entry is the same as none.
     }
   }
-  return null;
+}
+
+if (typeof window !== "undefined") {
+  // Tells the server at once that the page is closed. Alone it would notice much later.
+  window.addEventListener("pagehide", () => socket?.disconnect());
+  // The browser may keep a page and show it again with the Back button.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) socket?.connect();
+  });
 }
 
 let socket: Socket<ServerEvents, ClientEvents> | null = null;
@@ -175,6 +183,8 @@ export const useOnlineStore = create<OnlineStore>()((set, get) => {
     invite: null,
     error: null,
     init: () => {
+      // Wakes the server while the visitor is still looking at the first screen.
+      if (SERVER_URL) void fetch(SERVER_URL, { mode: "no-cors" }).catch(() => {});
       const code = new URL(window.location.href).searchParams.get("room")?.toUpperCase();
       if (!code || !SERVER_URL || get().status !== "offline") return;
       const saved = readTicket(code);
@@ -204,9 +214,12 @@ export const useOnlineStore = create<OnlineStore>()((set, get) => {
         clearTimeout(timer);
       };
     },
-    quickPlay: (name) => enter((s, ack) => s.emit("quickPlay", { name }, ack)),
-    create: (name, isPublic) => enter((s, ack) => s.emit("createRoom", { name, isPublic }, ack)),
-    join: (code, name) => enter((s, ack) => s.emit("joinRoom", { code, name }, ack)),
+    quickPlay: (name) =>
+      enter((s, ack) => s.emit("quickPlay", { name, previous: readTicket() }, ack)),
+    create: (name, isPublic) =>
+      enter((s, ack) => s.emit("createRoom", { name, isPublic, previous: readTicket() }, ack)),
+    join: (code, name) =>
+      enter((s, ack) => s.emit("joinRoom", { code, name, previous: readTicket() }, ack)),
     setPublic: async (isPublic) => {
       const reply = await ask((s, ack) => s.emit("setPublic", isPublic, ack), 10_000);
       if (!reply.isOk) set({ error: reply.error });
