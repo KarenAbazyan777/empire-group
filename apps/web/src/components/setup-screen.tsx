@@ -19,6 +19,7 @@ import { SoundButton } from "./sound-button";
 import { TileArt } from "./tile-art";
 
 const MIN_PLAYERS = 2;
+const PERSON = { name: "", isBot: false };
 const SKYLINE = BOARD.filter((tile) => tile.type === "property");
 
 export function SetupScreen() {
@@ -97,15 +98,24 @@ export function SetupScreen() {
 function LocalForm() {
   const start = useGameStore((store) => store.start);
   const t = useMessages();
-  const [names, setNames] = useState(["", ""]);
+  // Whoever comes alone can start at once, against the computer.
+  const [players, setPlayers] = useState([PERSON, { ...PERSON, isBot: true }]);
 
   // An empty field means the default name, which depends on the language.
-  const finalNames = names.map((name, i) => name.trim() || t.setup.player(i + 1));
+  const finalNames = players.map(({ name, isBot }, i) => name.trim() || getDefaultName(isBot, i));
   const isValid = new Set(finalNames).size === finalNames.length;
+
+  function getDefaultName(isBot: boolean, index: number) {
+    return isBot ? t.setup.bot(index + 1) : t.setup.player(index + 1);
+  }
+
+  function change(index: number, player: Partial<typeof PERSON>) {
+    setPlayers(players.map((old, i) => (i === index ? { ...old, ...player } : old)));
+  }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (isValid) start(finalNames);
+    if (isValid) start(finalNames, players.flatMap(({ isBot }, i) => (isBot ? [i] : [])));
   }
 
   return (
@@ -114,7 +124,7 @@ function LocalForm() {
       className="space-y-3 phone-flat:space-y-1.5"
     >
       <ul className="grid grid-cols-2 gap-2 phone-flat:gap-1">
-        {names.map((name, index) => (
+        {players.map(({ name, isBot }, index) => (
           <li
             key={index}
             className="flex min-w-0 items-center gap-1.5 rounded-lg border-2 border-stone-500 bg-white px-1.5 focus-within:border-brass"
@@ -124,20 +134,28 @@ function LocalForm() {
             </span>
             <input
               aria-label={t.setup.nameOf(index + 1)}
-              placeholder={t.setup.player(index + 1)}
+              placeholder={getDefaultName(isBot, index)}
               value={name}
               maxLength={12}
-              onChange={(event) =>
-                setNames(names.map((old, i) => (i === index ? event.target.value : old)))
-              }
+              onChange={(event) => change(index, { name: event.target.value })}
               className="w-full min-w-0 py-1.5 text-sm phone-flat:py-0.5 outline-none"
             />
-            {names.length > MIN_PLAYERS && (
+            <button
+              type="button"
+              aria-label={t.setup.botPlays(index + 1)}
+              title={t.setup.botPlays(index + 1)}
+              aria-pressed={isBot}
+              onClick={() => change(index, { isBot: !isBot })}
+              className="shrink-0 cursor-pointer rounded p-0.5 text-stone-400 hover:text-ink aria-pressed:bg-action aria-pressed:text-white"
+            >
+              <BotIcon />
+            </button>
+            {players.length > MIN_PLAYERS && (
               <button
                 type="button"
                 aria-label={t.setup.remove(index + 1)}
-                onClick={() => setNames(names.filter((_, i) => i !== index))}
-                className="cursor-pointer px-1 text-stone-500 hover:text-group-red"
+                onClick={() => setPlayers(players.filter((_, i) => i !== index))}
+                className="cursor-pointer px-0.5 text-stone-500 hover:text-group-red"
               >
                 ✕
               </button>
@@ -151,8 +169,8 @@ function LocalForm() {
       <div className="flex flex-wrap justify-between gap-2 phone-flat:gap-1.5">
         <Button
           variant="secondary"
-          disabled={names.length === MAX_PLAYERS}
-          onClick={() => setNames([...names, ""])}
+          disabled={players.length === MAX_PLAYERS}
+          onClick={() => setPlayers([...players, PERSON])}
         >
           {t.setup.addPlayer}
         </Button>
@@ -161,5 +179,13 @@ function LocalForm() {
         </Button>
       </div>
     </form>
+  );
+}
+
+function BotIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-current phone-flat:size-3.5">
+      <path d="M11 2h2v4h5a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h5zM8.5 10.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zm7 0a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM8 16.5v1.5h8v-1.5z" fillRule="evenodd" />
+    </svg>
   );
 }

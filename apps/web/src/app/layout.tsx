@@ -18,9 +18,15 @@ const displayArmenian = Noto_Serif_Armenian({
   preload: false,
 });
 
+const title = "Empire Group";
+const description = "Buy cities, build hotels and be the last one standing. A free board game for 2 to 8 players, online or against the computer.";
+
+/** The picture for links in messengers is opengraph-image.jpg in this folder. */
 export const metadata: Metadata = {
-  title: "Empire Group",
-  description: "Online property trading board game",
+  title,
+  description,
+  openGraph: { title, description, siteName: title, type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = { themeColor: "#e9ebe6" };

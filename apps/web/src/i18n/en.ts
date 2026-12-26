@@ -156,6 +156,8 @@ export const en = {
   setup: {
     intro: "Buy cities, build hotels and be the last one standing. 2 to 8 players.",
     player: (n: number) => `Player ${n}`,
+    bot: (n: number) => `Bot ${n}`,
+    botPlays: (n: number) => `The computer plays as player ${n}`,
     nameOf: (n: number) => `Name of player ${n}`,
     remove: (n: number) => `Remove player ${n}`,
     uniqueNames: "Every player needs a different name.",

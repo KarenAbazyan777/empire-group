@@ -12,6 +12,7 @@ import { RulesModal } from "./rules-modal";
 import { SidePanel } from "./side-panel";
 import { TileModal } from "./tile-modal";
 import { TradeModal, TradeOfferModal } from "./trade-modal";
+import { useBots } from "./use-bots";
 import { useRollAnimation } from "./use-roll-animation";
 
 type OpenModal = { type: "tile"; index: number } | { type: "trade" } | { type: "rules" } | null;
@@ -22,6 +23,7 @@ export default function GameView({ game }: { game: GameState }) {
   const { room, status, leave } = useOnlineStore();
   const t = useMessages();
   const canAct = useCanAct();
+  useBots();
   const { roll, moving, showsCard } = useRollAnimation();
   const [modal, setModal] = useState<OpenModal>(null);
   const close = () => setModal(null);

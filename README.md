@@ -2,6 +2,8 @@
 
 A property trading board game for 2–8 players in the browser: buy cities, build houses and hotels, trade, and be the last one who is not bankrupt. It follows the classic rules of the genre, with its own name, cities and artwork.
 
+[![Checks](https://github.com/KarenAbazyan777/empire-group/actions/workflows/checks.yml/badge.svg)](https://github.com/KarenAbazyan777/empire-group/actions/workflows/checks.yml)
+
 **[Play it here](https://play-empiregroup.vercel.app/)**
 
 > **Status:** the full game works on **one device** and **online**. The online server runs on a free plan and sleeps when nobody plays, so the first connection can take about a minute.
@@ -13,6 +15,7 @@ A property trading board game for 2–8 players in the browser: buy cities, buil
 ## Features
 
 - **Complete rules:** buying, auctions, rent, houses and hotels with a limited supply, mortgages, trades with an offer and an answer, jail, 32 cards, debts and bankruptcy.
+- **Computer players** for a game alone or with friends on one device. They buy, bid, build and trade, and know only what is on the table.
 - **Online rooms** for 2–8 players: private ones by link or code, public ones in a searchable list, and a quick game that finds a free seat with one click.
 - **Text chat** in every online room, before and during the game. Anybody can mute a player for themselves.
 - **Voice chat** for up to 6 players in private rooms, straight from browser to browser with WebRTC.
@@ -44,11 +47,12 @@ apps/web            the interface, Next.js
 - The site signs players in and gives the browser a token for 15 minutes. The game server checks its signature and saves the result when a game ends, so a browser cannot report a win.
 - Nicknames are public, the name and email from Google never are.
 - The rules package contains no text for the player, only events and codes. The web app translates them.
+- The computer player is a pure function too, `getBotAction(state)`: it adds up what every player owns, and takes a trade only when it gains enough from it.
 - The state also lists the moves of the last action, and the interface plays them as an animation.
 
 ## Tests
 
-`pnpm test` runs unit tests for the board, the rules, the rooms, the server with real connections, the database (PostgreSQL inside the test), and the translations. It also plays 60 random games from fixed seeds and checks after the moves that the state is still valid.
+`pnpm test` runs unit tests for the board, the rules, the rooms, the server with real connections, the database (PostgreSQL inside the test), and the translations. It also plays 60 random games and 14 games between computer players from fixed seeds, and checks after the moves that the state is still valid. GitHub Actions runs all of it, with the linter, the types and a build, after every push.
 
 ## Run it
 
@@ -101,6 +105,9 @@ I used AI (Claude Code) as a tool while building this project, including for wri
 - [x] Text chat
 - [x] Voice chat
 - [x] Accounts, results and best players
+- [x] Computer players on one device
+- [ ] Computer players in online rooms
+- [ ] Rooms that survive a restart of the server
 
 ---
 

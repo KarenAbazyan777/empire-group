@@ -31,9 +31,11 @@ type GameStore = {
   online: Online | null;
   /** The game on this device, set aside during an online game. */
   localGame: GameState | null;
+  /** The seats that the computer plays in the game on this device. */
+  bots: number[];
   /** News from the server that came during an animation. */
   waiting: News[];
-  start: (names: string[]) => void;
+  start: (names: string[], bots: number[]) => void;
   /** Returns whether the action was allowed. */
   act: (action: Action) => boolean;
   startRoll: () => void;
@@ -66,8 +68,9 @@ export const useGameStore = create<GameStore>()(
         error: null,
         online: null,
         localGame: null,
+        bots: [],
         waiting: [],
-        start: (names) => set({ game: createGame(names), roll: null, error: null }),
+        start: (names, bots) => set({ game: createGame(names), bots, roll: null, error: null }),
         act: (action) => {
           const { online } = get();
           const next = apply(action);
@@ -131,11 +134,12 @@ export const useGameStore = create<GameStore>()(
       name: "empire-group-game",
       version: 2,
       // Saved right away, so that reloading the page cannot undo a bad roll.
-      partialize: ({ game, roll, online, localGame }) => ({
+      partialize: ({ game, roll, online, localGame, bots }) => ({
+        bots,
         game: online ? localGame : (roll?.next ?? game),
       }),
       // Games saved by older versions have another shape.
-      migrate: () => ({ game: null }),
+      migrate: () => ({ game: null, bots: [] }),
       // The server does not know the saved game, so it is loaded in the browser.
       skipHydration: true,
     },
@@ -144,7 +148,9 @@ export const useGameStore = create<GameStore>()(
 
 /** Whether the person at this screen has to act now. */
 export function useCanAct() {
-  return useGameStore(
-    ({ game, online }) => game !== null && (!online || online.seat === getActor(game)),
-  );
+  return useGameStore(({ game, online, bots }) => {
+    if (!game) return false;
+    const actor = getActor(game);
+    return online ? online.seat === actor : !bots.includes(actor);
+  });
 }
