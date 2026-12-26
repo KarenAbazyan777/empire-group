@@ -1,8 +1,10 @@
 import { getActor, getIdleAction, rollDice, type GameState } from "@empire/game";
+import type { GameResult } from "@empire/db";
 import type { ChatMessage, ClientEvents, OnlineAction, Reply, RoomView, ServerEvents, Ticket } from "@empire/protocol";
 import type { AddressInfo } from "node:net";
 import { io, type Socket } from "socket.io-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Accounts } from "./accounts";
 import { DEFAULT_TIMES, type Times } from "./room";
 import { createGameServer } from "./server";
 
@@ -16,8 +18,9 @@ afterEach(async () => {
   cleanUp = [];
 });
 
-async function startServer(times: Partial<Times> = {}, sweepEvery?: number) {
+async function startServer(times: Partial<Times> = {}, sweepEvery?: number, accounts?: Accounts) {
   const server = createGameServer({
+    ...(accounts && { accounts }),
     origins: [ORIGIN],
     times: { ...DEFAULT_TIMES, ...times },
     ...(sweepEvery && { sweepEvery }),
@@ -28,11 +31,12 @@ async function startServer(times: Partial<Times> = {}, sweepEvery?: number) {
   return `http://localhost:${port}`;
 }
 
-function connect(url: string, origin = ORIGIN): Player {
+function connect(url: string, origin = ORIGIN, token?: string): Player {
   const socket: Player["socket"] = io(url, {
     transports: ["websocket"],
     extraHeaders: { origin },
     reconnection: false,
+    ...(token && { auth: { token } }),
   });
   const player: Player = { socket, views: [], wasReplaced: false };
   socket.on("room", (view) => player.views.push(view));
@@ -401,5 +405,61 @@ describe("the voice chat", () => {
     const replies = [];
     for (const { socket } of players) replies.push((await socket.emitWithAck("joinVoice")).isOk);
     expect(replies).toEqual([true, true, true, true, true, true, false]);
+  });
+});
+
+describe("a player with an account", () => {
+  async function playWithAccounts(tokens: (string | undefined)[], rolls: number) {
+    const saved: GameResult[] = [];
+    const accounts: Accounts = {
+      identify: async (token) => (token.startsWith("token-of-") ? token.slice(9) : null),
+      save: async (result) => void saved.push(result),
+      close: async () => {},
+    };
+    const url = await startServer({}, undefined, accounts);
+    const players = tokens.map((token) => connect(url, ORIGIN, token));
+    const reply = await players[0]!.socket.emitWithAck("createRoom", { name: "P0", isPublic: false });
+    const { code } = getTicket(reply);
+    for (const [i, { socket }] of players.entries())
+      if (i > 0) await socket.emitWithAck("joinRoom", { code, name: `P${i}` });
+    await players[0]!.socket.emitWithAck("startGame");
+    await vi.waitFor(() => players.forEach((player) => expect(last(player).game).not.toBeNull()));
+    for (let done = 0; done < rolls; ) {
+      const state = game(players[0]!);
+      const idle = getIdleAction(state, rollDice());
+      const before = players[0]!.views.length;
+      const action: OnlineAction = idle.type === "roll" ? { type: "roll" } : idle;
+      const answer = await players[getActor(state)]!.socket.emitWithAck("act", action);
+      if (!answer.isOk) await new Promise((resolve) => setTimeout(resolve, 100));
+      else {
+        if (action.type === "roll") done++;
+        await vi.waitFor(() => expect(players[0]!.views.length).toBeGreaterThan(before), { interval: 1 });
+      }
+    }
+    return { players, saved };
+  }
+
+  it("has the finished game saved, with the winner first", async () => {
+    const { players, saved } = await playWithAccounts(["token-of-anna", "wrong", "token-of-leo"], 12);
+    await players[1]!.socket.emitWithAck("leaveRoom");
+    expect(saved).toEqual([]);
+    await players[0]!.socket.emitWithAck("leaveRoom");
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]!.players).toEqual([
+      { name: "P2", userId: "leo" },
+      { name: "P0", userId: "anna" },
+      { name: "P1", userId: null },
+    ]);
+  });
+
+  it("cannot win against the own account, or without playing", async () => {
+    const twice = await playWithAccounts(["token-of-anna", "token-of-anna"], 12);
+    await twice.players[0]!.socket.emitWithAck("leaveRoom");
+    await vi.waitFor(() => expect(twice.saved[0]?.players.map(({ userId }) => userId)).toEqual([null, "anna"]));
+
+    const short = await playWithAccounts(["token-of-anna", "token-of-leo"], 2);
+    await short.players[0]!.socket.emitWithAck("leaveRoom");
+    await vi.waitFor(() => expect(game(short.players[1]!).phase).toBe("over"));
+    expect(short.saved).toEqual([]);
   });
 });

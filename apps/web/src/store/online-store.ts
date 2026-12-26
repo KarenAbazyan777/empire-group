@@ -13,6 +13,7 @@ import type {
 } from "@empire/protocol";
 import { io, type Socket } from "socket.io-client";
 import { create } from "zustand";
+import { getGameToken } from "./account-store";
 import { useGameStore } from "./game-store";
 
 /** Without an address the online game is not offered. */
@@ -130,7 +131,11 @@ export const useOnlineStore = create<OnlineStore>()((set, get) => {
 
   function getSocket() {
     if (socket) return socket;
-    socket = io(SERVER_URL, { transports: ["websocket", "polling"] });
+    socket = io(SERVER_URL, {
+      transports: ["websocket", "polling"],
+      // Asked again for every new connection, because a token does not live long.
+      auth: (send) => void getGameToken().then((token) => send(token ? { token } : {})),
+    });
 
     socket.on("room", ({ game, roll, secondsLeft, ...room }) => {
       const store = useGameStore.getState();

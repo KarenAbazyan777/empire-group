@@ -17,8 +17,9 @@ import {
 } from "@empire/protocol";
 import { randomInt } from "node:crypto";
 import { createServer } from "node:http";
-import { Server } from "socket.io";
+import { Server, type DefaultEventsMap } from "socket.io";
 import { ZodError, z } from "zod";
+import type { Accounts } from "./accounts";
 import { createIceServers } from "./ice";
 import { DEFAULT_TIMES, Room, RoomError, type Connection, type Times } from "./room";
 
@@ -32,13 +33,21 @@ const MAX_LISTED = 30;
 /** The commit that Render has deployed, to see whether the server is up to date. */
 const VERSION = process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? "local";
 
-type Options = { origins: string[]; times?: Times; sweepEvery?: number; ice?: ReturnType<typeof createIceServers> };
+type Options = {
+  origins: string[];
+  times?: Times;
+  sweepEvery?: number;
+  ice?: ReturnType<typeof createIceServers>;
+  /** Without a database everybody is a guest. */
+  accounts?: Accounts;
+};
 
 export function createGameServer({
   origins,
   times = DEFAULT_TIMES,
   sweepEvery = 5000,
   ice = createIceServers(),
+  accounts,
 }: Options) {
   const rooms = new Map<string, Room>();
 
@@ -47,7 +56,7 @@ export function createGameServer({
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify({ status: "ok", rooms: rooms.size, version: VERSION }));
   });
-  const io = new Server<ClientEvents, ServerEvents>(http, {
+  const io = new Server<ClientEvents, ServerEvents, DefaultEventsMap, { userId: string | null }>(http, {
     cors: { origin: origins },
     // CORS does not stop web sockets, so the page is checked here as well.
     allowRequest: (request, callback) => {
@@ -60,13 +69,24 @@ export function createGameServer({
     pingTimeout: 20_000,
   });
 
+  io.use((socket, next) => {
+    const token: unknown = socket.handshake.auth.token;
+    socket.data.userId = null;
+    if (!accounts || typeof token !== "string") return next();
+    // A wrong or old token is no reason to keep somebody from playing as a guest.
+    void accounts
+      .identify(token)
+      .then((userId) => (socket.data.userId = userId))
+      .finally(() => next());
+  });
+
   function openRoom(isPublic: boolean): Room {
     if (rooms.size >= MAX_ROOMS) throw new RoomError("serverFull");
     let code;
     do {
       code = Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
     } while (rooms.has(code));
-    const room = new Room(code, isPublic, times);
+    const room = new Room(code, isPublic, times, (result) => void accounts?.save(result));
     rooms.set(code, room);
     return room;
   }
@@ -97,18 +117,18 @@ export function createGameServer({
   }
 
   /** Strangers gather in one room instead of waiting alone in many. */
-  function joinAnyRoom(name: string, connection: Connection) {
+  function joinAnyRoom(name: string, connection: Connection, userId: string | null) {
     for (const { code } of getOpenRooms()) {
       const room = findRoom(code);
       try {
-        return { room, token: room.join(name, connection) };
+        return { room, token: room.join(name, connection, userId) };
       } catch (error) {
         // Somebody there has the same name, so the next room is tried.
         if (!(error instanceof RoomError)) throw error;
       }
     }
     const room = openRoom(true);
-    return { room, token: room.join(name, connection) };
+    return { room, token: room.join(name, connection, userId) };
   }
 
   io.on("connection", (socket) => {
@@ -161,7 +181,7 @@ export function createGameServer({
         const { name, isPublic, previous } = createRequest.parse(request);
         leavePrevious(previous);
         room = openRoom(isPublic);
-        return { ticket: { code: room.code, token: room.join(name, connection) } };
+        return { ticket: { code: room.code, token: room.join(name, connection, socket.data.userId) } };
       }),
     );
 
@@ -171,7 +191,7 @@ export function createGameServer({
         const { code, name, previous } = joinRequest.parse(request);
         const found = findRoom(code);
         leavePrevious(previous);
-        const token = found.join(name, connection);
+        const token = found.join(name, connection, socket.data.userId);
         room = found;
         return { ticket: { code, token } };
       }),
@@ -193,7 +213,7 @@ export function createGameServer({
         assertNoRoom();
         const { name, previous } = quickRequest.parse(request);
         leavePrevious(previous);
-        const joined = joinAnyRoom(name, connection);
+        const joined = joinAnyRoom(name, connection, socket.data.userId);
         room = joined.room;
         return { ticket: { code: room.code, token: joined.token } };
       }),
@@ -282,6 +302,7 @@ export function createGameServer({
       ice.close();
       for (const room of rooms.values()) room.close();
       await io.close();
+      await accounts?.close();
     },
   };
 }

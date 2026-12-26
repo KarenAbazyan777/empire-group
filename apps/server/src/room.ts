@@ -20,6 +20,7 @@ import {
   type RoomView,
   type VoiceDescription,
 } from "@empire/protocol";
+import type { GameResult } from "@empire/db";
 import { randomBytes, randomInt } from "node:crypto";
 
 /** Milliseconds. */
@@ -53,6 +54,9 @@ const CHAT_LIMIT = 50;
 const CHAT_BURST = 5;
 const CHAT_TIME = 5000;
 
+/** A game that ends sooner was not really played, and is not remembered. */
+const MIN_ROLLS = 10;
+
 /** The way to one browser. The room does not know about sockets. */
 export type Connection = {
   send: (view: RoomView) => void;
@@ -73,6 +77,8 @@ type Seat = {
   /** When this player wrote the last messages. */
   saidAt: number[];
   voiceId: number | null;
+  /** The account of the player, or null for a guest. */
+  userId: string | null;
 };
 
 export class RoomError extends Error {
@@ -92,6 +98,10 @@ export class Room {
   private lastRoll: Dice | null = null;
   private chat: ChatMessage[] = [];
   private lastVoiceId = 0;
+  private startedAt = new Date();
+  private rolls = 0;
+  /** The seats of those who are bankrupt, in this order. */
+  private losers: number[] = [];
   private timer: NodeJS.Timeout | undefined;
   /** When the player who has to act now got the turn. */
   private waitsSince = Date.now();
@@ -101,15 +111,20 @@ export class Room {
     readonly code: string,
     private isPublic = false,
     private readonly times: Times = DEFAULT_TIMES,
+    private readonly onEnd: (result: GameResult) => void = () => {},
   ) {}
 
-  join(name: string, connection: Connection): string {
+  join(name: string, connection: Connection, userId: string | null = null): string {
     if (this.game) throw new RoomError("alreadyStarted");
     if (this.seats.length >= MAX_PLAYERS) throw new RoomError("roomFull");
     const isTaken = this.seats.some((seat) => seat.name.toLowerCase() === name.toLowerCase());
     if (isTaken) throw new RoomError("nameTaken");
+    // Nobody can win against the own account from a second tab.
+    const isTwice = this.seats.some((seat) => seat.userId === userId);
     const token = randomBytes(24).toString("base64url");
-    this.seats.push({ name, token, connection, lostAt: 0, hasClosed: false, hasLeft: false, saidAt: [], voiceId: null });
+    this.seats.push({ name, token, connection, lostAt: 0, hasClosed: false, hasLeft: false, saidAt: [], voiceId: null,
+      userId: isTwice ? null : userId,
+    });
     connection.chat(this.chat);
     this.update();
     return token;
@@ -167,6 +182,9 @@ export class Room {
     if (present.length < 2) throw new RoomError("needMorePlayers");
     this.seats = present;
     this.host = this.findSeat(connection);
+    this.startedAt = new Date();
+    this.rolls = 0;
+    this.losers = [];
     this.change(createGame(present.map((seat) => seat.name), secureRandom));
   }
 
@@ -274,12 +292,28 @@ export class Room {
   }
 
   private change(game: GameState, roll: Dice | null = null) {
+    game.players.forEach((player, id) => {
+      if (player.isBankrupt && !this.losers.includes(id)) this.losers.push(id);
+    });
+    if (roll) this.rolls++;
+    const hasEnded = game.phase === "over" && this.game?.phase !== "over";
     this.game = game;
     this.lastRoll = roll;
     this.waitsSince = Date.now();
     this.update();
     // Only the change itself is a roll, not the news about players after it.
     this.lastRoll = null;
+    if (hasEnded && this.rolls >= MIN_ROLLS) this.onEnd(this.getResult());
+  }
+
+  private getResult(): GameResult {
+    const winner = this.seats.findIndex((_, id) => !this.losers.includes(id));
+    const order = [winner, ...[...this.losers].reverse()];
+    return {
+      startedAt: this.startedAt,
+      endedAt: new Date(),
+      players: order.map((id) => ({ name: this.seats[id]!.name, userId: this.seats[id]!.userId })),
+    };
   }
 
   /** Until when the player who has to act may think, or null when nobody waits. */

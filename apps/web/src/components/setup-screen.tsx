@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { useGameStore } from "@/store/game-store";
 import { SERVER_URL, useOnlineStore } from "@/store/online-store";
 import { useMessages } from "@/store/settings-store";
+import { AccountButton } from "./account";
 import { Button } from "./button";
 import { Globe } from "./globe";
 import { LanguagePicker } from "./language-picker";
@@ -59,6 +60,7 @@ export function SetupScreen() {
           </Button>
           <LanguagePicker />
           <SoundButton />
+          {!room && <AccountButton />}
         </div>
       </div>
 
