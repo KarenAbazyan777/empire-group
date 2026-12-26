@@ -4,6 +4,8 @@ export const hy: Messages = {
   languageName: "Հայերեն",
   language: "Լեզու",
   sound: "Ձայն",
+  crashed: "Ինչ-որ բան սխալ գնաց։ Խաղդ պահպանված է։",
+  openAgain: "Նորից բացել",
   close: "Փակել",
   rules: {
     title: "Կանոններ",

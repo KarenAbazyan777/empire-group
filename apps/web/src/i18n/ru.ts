@@ -5,6 +5,8 @@ export const ru: Messages = {
   languageName: "Русский",
   language: "Язык",
   sound: "Звук",
+  crashed: "Что-то пошло не так. Ваша игра сохранена.",
+  openAgain: "Открыть снова",
   close: "Закрыть",
   rules: {
     title: "Правила",

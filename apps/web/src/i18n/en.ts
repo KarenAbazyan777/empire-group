@@ -52,6 +52,8 @@ export const en = {
   languageName: "English",
   language: "Language",
   sound: "Sound",
+  crashed: "Something went wrong. Your game is saved.",
+  openAgain: "Open again",
   close: "Close",
   rules: {
     title: "Rules",

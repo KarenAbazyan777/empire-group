@@ -39,7 +39,7 @@ export function SetupScreen() {
   }
 
   return (
-    <main className="@container table-surface relative flex min-h-dvh flex-col items-center justify-center gap-4 overflow-hidden p-4 phone-short:gap-2 phone-short:p-2 phone-flat:p-2 landscape:flex-row landscape:gap-[6vw]">
+    <main className="@container table-surface relative flex min-h-dvh flex-col items-center justify-center gap-4 overflow-hidden p-4 phone-short:gap-2 phone-short:p-2 phone-flat:px-2 phone-flat:py-1 landscape:flex-row landscape:gap-[6vw] phone-flat:gap-[2vw]">
       <PieceShading />
       <Globe className="absolute top-1/2 left-1/2 size-[130vmin] -translate-1/2 opacity-60" />
       {/* All the cities of the game along the horizon. */}
@@ -111,7 +111,7 @@ function LocalForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-3 phone-flat:space-y-2"
+      className="space-y-3 phone-flat:space-y-1.5"
     >
       <ul className="grid grid-cols-2 gap-2 phone-flat:gap-1">
         {names.map((name, index) => (
@@ -148,7 +148,7 @@ function LocalForm() {
 
       {!isValid && <p className="text-sm text-group-red">{t.setup.uniqueNames}</p>}
 
-      <div className="flex flex-wrap justify-between gap-2">
+      <div className="flex flex-wrap justify-between gap-2 phone-flat:gap-1.5">
         <Button
           variant="secondary"
           disabled={names.length === MAX_PLAYERS}

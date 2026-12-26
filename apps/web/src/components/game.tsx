@@ -25,6 +25,14 @@ export function Game() {
     void loadGameView().catch(() => {});
   }, [init]);
 
+  // An iPhone enlarges the page when a small field is touched. With this limit it does not,
+  // and two fingers still can. Only there, because other phones would forbid the fingers too.
+  useEffect(() => {
+    if (!CSS.supports("-webkit-touch-callout", "none")) return;
+    const viewport = document.querySelector<HTMLMetaElement>("meta[name=viewport]");
+    if (viewport) viewport.content = "width=device-width, initial-scale=1, maximum-scale=1";
+  }, []);
+
   useEffect(() => {
     if (locale) document.documentElement.lang = locale;
   }, [locale]);

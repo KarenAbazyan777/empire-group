@@ -46,7 +46,12 @@ export const useAccountStore = create<AccountStore>()((set) => ({
   signIn: async () => {
     // Google brings the player back to this address.
     const callbackURL = window.location.pathname + window.location.search;
-    const reply = await call<{ url: string }>("auth/sign-in/social", { provider: "google", callbackURL });
+    const reply = await call<{ url: string }>("auth/sign-in/social", {
+      provider: "google",
+      callbackURL,
+      // Also when the player changes their mind there.
+      errorCallbackURL: callbackURL,
+    });
     if (reply) window.location.assign(reply.url);
     return reply !== null;
   },
@@ -55,12 +60,22 @@ export const useAccountStore = create<AccountStore>()((set) => ({
 }));
 
 async function readUser(set: (state: { user: User | null }) => void) {
+  forgetSignInError();
   const session = HAS_ACCOUNTS ? await call<{ user: User } | null>("auth/get-session") : null;
   const user = session?.user ?? null;
   set({ user });
   const { name, setName } = useSettingsStore.getState();
   // Only the first name is suggested, because everybody in the room will see it.
   if (user && !name) setName(user.name.split(" ")[0]!.slice(0, MAX_NAME_LENGTH));
+}
+
+/** Whoever comes back from Google without signing in is simply a guest. */
+function forgetSignInError() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("error")) return;
+  url.searchParams.delete("error");
+  url.searchParams.delete("error_description");
+  window.history.replaceState(null, "", url);
 }
 
 async function leave(path: string) {

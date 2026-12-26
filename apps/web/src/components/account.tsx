@@ -55,6 +55,13 @@ function AccountModal({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
+  // Safari shows the same page again when the player comes back from Google with the Back button.
+  useEffect(() => {
+    const wake = (event: PageTransitionEvent) => event.persisted && setBusy(false);
+    window.addEventListener("pageshow", wake);
+    return () => window.removeEventListener("pageshow", wake);
+  }, []);
+
   async function run(work: () => Promise<boolean>) {
     setBusy(true);
     setFailed(false);
