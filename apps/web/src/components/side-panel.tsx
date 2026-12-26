@@ -12,6 +12,7 @@ import { Piece } from "./pieces";
 import { PIECE_COLORS, PLAYER_COLORS } from "./player-colors";
 import { SoundButton } from "./sound-button";
 import { TicketIcon, TileArt } from "./tile-art";
+import { VoiceControls, VoiceMark } from "./voice";
 
 const ICON = "ml-0.5 inline h-2.5 phone:mx-0 phone:h-[0.45rem] align-[-0.15em] [&_.fill-paper]:fill-panel";
 
@@ -44,6 +45,7 @@ export function SidePanel({ game, onNewGame, onRules }: SidePanelProps) {
             </span>
             <span className="truncate font-extrabold phone:col-span-2 phone:[font-stretch:80%] phone:row-start-1">
               {player.name}
+              <VoiceMark seat={id} />
             </span>
             <span className="truncate font-bold text-accent">
               ${player.cash}
@@ -65,20 +67,23 @@ export function SidePanel({ game, onNewGame, onRules }: SidePanelProps) {
         ))}
       </ul>
       {room && (
-        <div role="tablist" className="-mb-1 flex shrink-0 gap-1 phone-flat:mb-0">
-          {[false, true].map((chat) => (
-            <button
-              key={String(chat)}
-              type="button"
-              role="tab"
-              aria-selected={showsChat === chat}
-              onClick={() => setShowsChat(chat)}
-              className="min-w-0 flex-1 cursor-pointer truncate rounded-lg border-2 border-line bg-panel px-2 phone:px-1 phone:[font-stretch:80%] py-1 font-extrabold text-text opacity-70 aria-selected:border-action aria-selected:opacity-100 phone-flat:py-0 phone-flat:text-[0.65rem]"
-            >
-              {chat ? t.online.chat : t.panel.log}
-              {chat && !showsChat && <UnreadBadge />}
-            </button>
-          ))}
+        <div className="-mb-1 flex shrink-0 gap-1 phone-flat:mb-0">
+          <div role="tablist" className="flex min-w-0 flex-1 gap-1">
+            {[false, true].map((chat) => (
+              <button
+                key={String(chat)}
+                type="button"
+                role="tab"
+                aria-selected={showsChat === chat}
+                onClick={() => setShowsChat(chat)}
+                className="min-w-0 flex-1 cursor-pointer truncate rounded-lg border-2 border-line bg-panel px-2 phone:px-1 phone:[font-stretch:80%] py-1 font-extrabold text-text opacity-70 aria-selected:border-action aria-selected:opacity-100 phone-flat:py-0 phone-flat:text-[0.65rem]"
+              >
+                {chat ? t.online.chat : t.panel.log}
+                {chat && !showsChat && <UnreadBadge />}
+              </button>
+            ))}
+          </div>
+          <VoiceControls />
         </div>
       )}
       {room && showsChat ? (

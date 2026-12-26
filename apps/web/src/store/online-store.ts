@@ -2,12 +2,14 @@ import type { ErrorCode } from "@empire/game";
 import type {
   ChatMessage,
   ClientEvents,
+  IceServer,
   OnlineErrorCode,
   RoomList,
   Reply,
   RoomView,
   ServerEvents,
   Ticket,
+  VoiceDescription,
 } from "@empire/protocol";
 import { io, type Socket } from "socket.io-client";
 import { create } from "zustand";
@@ -54,6 +56,9 @@ type OnlineStore = {
   /** The names of players whose messages this player does not want to see. Nobody else knows. */
   muted: string[];
   toggleMuted: (name: string) => void;
+  joinVoice: () => Promise<Reply<{ iceServers: IceServer[] }>>;
+  leaveVoice: () => void;
+  signal: (to: number, description: VoiceDescription) => void;
   /** Returns the error, if there was one. */
   say: (text: string) => Promise<OnlineStore["error"]>;
   forgetInvite: () => void;
@@ -100,6 +105,12 @@ if (typeof window !== "undefined") {
 let socket: Socket<ServerEvents, ClientEvents> | null = null;
 let ticket: Ticket | null = null;
 let isSending = false;
+let onSignal: ServerEvents["signal"] = () => {};
+
+/** The voice chat listens to what the other browsers say. */
+export function setSignalListener(listener: ServerEvents["signal"]) {
+  onSignal = listener;
+}
 
 export const useOnlineStore = create<OnlineStore>()((set, get) => {
   /** Sends a request and always gets a reply, also without a connection. */
@@ -140,6 +151,7 @@ export const useOnlineStore = create<OnlineStore>()((set, get) => {
       const fresh = messages.filter(({ id }) => id > lastId);
       if (fresh.length > 0) set({ chat: [...chat, ...fresh].slice(-CHAT_SHOWN) });
     });
+    socket.on("signal", (from, description) => onSignal(from, description));
     socket.on("replaced", () => exit("seatTaken"));
     socket.on("connect", () => {
       if (get().status === "lost" && ticket) void resume(ticket, true);
@@ -236,6 +248,9 @@ export const useOnlineStore = create<OnlineStore>()((set, get) => {
       sessionStorage.setItem(MUTED_KEY, JSON.stringify({ code: room?.code, names }));
       set({ muted: names });
     },
+    joinVoice: () => ask((s, ack) => s.emit("joinVoice", ack), 10_000),
+    leaveVoice: () => void ask((s, ack) => s.emit("leaveVoice", ack), 10_000),
+    signal: (to, description) => void ask((s, ack) => s.emit("signal", { to, description }, ack), 10_000),
     say: async (text) => {
       const reply = await ask((s, ack) => s.emit("say", text, ack), 10_000);
       return reply.isOk ? null : reply.error;

@@ -364,3 +364,42 @@ describe("the chat", () => {
     expect(await socket.emitWithAck("say", "more")).toMatchObject({ error: "tooManyRequests" });
   });
 });
+
+describe("the voice chat", () => {
+  it("introduces two players to each other, and passes on what their browsers say", async () => {
+    const { players } = await openTable(await startServer(), ["Anna", "David", "Leo"]);
+    const [anna, david, leo] = players as [Player, Player, Player];
+    expect(await anna.socket.emitWithAck("joinVoice")).toMatchObject({ isOk: true, iceServers: [{}] });
+    await david.socket.emitWithAck("joinVoice");
+    await vi.waitFor(() => expect(last(anna).players.map((p) => p.voiceId)).toEqual([1, 2, null]));
+
+    const heard: unknown[] = [];
+    for (const { socket } of [anna, leo]) socket.on("signal", (...signal) => heard.push(signal));
+    const description = { type: "offer" as const, sdp: "v=0" };
+    expect(await david.socket.emitWithAck("signal", { to: 1, description })).toEqual({ isOk: true });
+    await vi.waitFor(() => expect(heard).toEqual([[2, description]]));
+    // Who does not take part cannot send anything.
+    expect(await leo.socket.emitWithAck("signal", { to: 1, description })).toMatchObject({ error: "badRequest" });
+
+    await david.socket.emitWithAck("leaveVoice");
+    await vi.waitFor(() => expect(last(anna).players[1]!.voiceId).toBeNull());
+    anna.socket.disconnect();
+    await vi.waitFor(() => expect(last(leo).players[0]!.voiceId).toBeNull());
+  });
+
+  it("is only for private rooms", async () => {
+    const { players } = await openTable(await startServer(), ["Anna", "David"]);
+    const [anna, david] = players as [Player, Player];
+    await anna.socket.emitWithAck("joinVoice");
+    await anna.socket.emitWithAck("setPublic", true);
+    await vi.waitFor(() => expect(last(david).players[0]!.voiceId).toBeNull());
+    expect(await david.socket.emitWithAck("joinVoice")).toMatchObject({ error: "voiceIsPrivate" });
+  });
+
+  it("has room for six", async () => {
+    const { players } = await openTable(await startServer(), ["A", "B", "C", "D", "E", "F", "G"]);
+    const replies = [];
+    for (const { socket } of players) replies.push((await socket.emitWithAck("joinVoice")).isOk);
+    expect(replies).toEqual([true, true, true, true, true, true, false]);
+  });
+});

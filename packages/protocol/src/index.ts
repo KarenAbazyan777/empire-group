@@ -51,6 +51,12 @@ export const chatText = z
   .max(MAX_MESSAGE_LENGTH)
   .transform((text) => text.replace(/\s+/g, " ").trim())
   .pipe(z.string().min(1));
+/** How two browsers find each other for the voice. The server only passes it on. */
+export const signalRequest = z.strictObject({
+  to: z.number().int(),
+  description: z.strictObject({ type: z.enum(["offer", "answer"]), sdp: z.string().max(15_000) }),
+});
+export type VoiceDescription = z.output<typeof signalRequest>["description"];
 export const listRequest = z.strictObject({ search: z.string().max(MAX_NAME_LENGTH) });
 export const resumeRequest = z.strictObject({
   code,
@@ -79,13 +85,21 @@ export type OnlineErrorCode =
   | "notHost"
   | "needMorePlayers"
   | "notYourTurn"
+  | "voiceFull"
+  | "voiceIsPrivate"
   | "noConnection";
 
 export type Reply<T = object> =
   | ({ isOk: true } & T)
   | { isOk: false; error: OnlineErrorCode | ErrorCode };
 
-export type RoomPlayer = { name: string; isConnected: boolean; hasLeft: boolean };
+export type RoomPlayer = {
+  name: string;
+  isConnected: boolean;
+  hasLeft: boolean;
+  /** A new number every time the player joins the voice chat, or null outside of it. */
+  voiceId: number | null;
+};
 
 /** Everything one player may know about the room. */
 export type RoomView = {
@@ -106,6 +120,9 @@ export type RoomView = {
 
 /** The number grows by one with every message in the room. */
 export type ChatMessage = { id: number; name: string; text: string };
+
+/** The servers that help two browsers to connect, in the form that WebRTC takes. */
+export type IceServer = { urls: string | string[]; username?: string; credential?: string };
 
 /** A public room that waits for players. */
 export type OpenRoom = { code: string; host: string; players: number };
@@ -129,6 +146,9 @@ export type ClientEvents = {
   startGame: (ack: Ack) => void;
   act: (action: OnlineAction, ack: Ack) => void;
   say: (text: string, ack: Ack) => void;
+  joinVoice: (ack: Ack<{ iceServers: IceServer[] }>) => void;
+  leaveVoice: (ack: Ack) => void;
+  signal: (request: z.input<typeof signalRequest>, ack: Ack) => void;
   leaveRoom: (ack: Ack) => void;
 };
 
@@ -136,6 +156,7 @@ export type ServerEvents = {
   room: (view: RoomView) => void;
   /** A new message, or the last ones for somebody who has just come. */
   chat: (messages: ChatMessage[]) => void;
+  signal: (from: number, description: VoiceDescription) => void;
   /** The same seat was opened somewhere else. */
   replaced: () => void;
 };

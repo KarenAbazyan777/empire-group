@@ -8,6 +8,7 @@ import {
   onlineAction,
   quickRequest,
   resumeRequest,
+  signalRequest,
   type ClientEvents,
   type OpenRoom,
   type Reply,
@@ -18,6 +19,7 @@ import { randomInt } from "node:crypto";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
 import { ZodError, z } from "zod";
+import { createIceServers } from "./ice";
 import { DEFAULT_TIMES, Room, RoomError, type Connection, type Times } from "./room";
 
 /** Without letters and digits that look alike. */
@@ -30,12 +32,13 @@ const MAX_LISTED = 30;
 /** The commit that Render has deployed, to see whether the server is up to date. */
 const VERSION = process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? "local";
 
-type Options = { origins: string[]; times?: Times; sweepEvery?: number };
+type Options = { origins: string[]; times?: Times; sweepEvery?: number; ice?: ReturnType<typeof createIceServers> };
 
 export function createGameServer({
   origins,
   times = DEFAULT_TIMES,
   sweepEvery = 5000,
+  ice = createIceServers(),
 }: Options) {
   const rooms = new Map<string, Room>();
 
@@ -51,7 +54,7 @@ export function createGameServer({
       const { origin } = request.headers;
       callback(null, origin === undefined || origins.includes(origin));
     },
-    maxHttpBufferSize: 10_000,
+    maxHttpBufferSize: 20_000,
     // A phone that vanished without a word is noticed after half a minute.
     pingInterval: 10_000,
     pingTimeout: 20_000,
@@ -116,6 +119,7 @@ export function createGameServer({
     const connection: Connection = {
       send: (view) => socket.emit("room", view),
       chat: (messages) => socket.emit("chat", messages),
+      signal: (from, description) => socket.emit("signal", from, description),
       replaced: () => {
         room = null;
         socket.emit("replaced");
@@ -227,6 +231,28 @@ export function createGameServer({
       }),
     );
 
+    socket.on("joinVoice", (ack) =>
+      answer(ack, () => {
+        getRoom().joinVoice(connection);
+        return { iceServers: ice.get() };
+      }),
+    );
+
+    socket.on("leaveVoice", (ack) =>
+      answer(ack, () => {
+        getRoom().leaveVoice(connection);
+        return {};
+      }),
+    );
+
+    socket.on("signal", (request, ack) =>
+      answer(ack, () => {
+        const { to, description } = signalRequest.parse(request);
+        getRoom().signal(connection, to, description);
+        return {};
+      }),
+    );
+
     socket.on("leaveRoom", (ack) =>
       answer(ack, () => {
         getRoom().leave(connection);
@@ -253,6 +279,7 @@ export function createGameServer({
     http,
     close: async () => {
       clearInterval(sweeper);
+      ice.close();
       for (const room of rooms.values()) room.close();
       await io.close();
     },

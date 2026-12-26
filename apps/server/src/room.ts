@@ -12,11 +12,13 @@ import {
 } from "@empire/game";
 import {
   MAX_PLAYERS,
+  MAX_VOICES,
   type ChatMessage,
   type OnlineAction,
   type OnlineErrorCode,
   type OpenRoom,
   type RoomView,
+  type VoiceDescription,
 } from "@empire/protocol";
 import { randomBytes, randomInt } from "node:crypto";
 
@@ -55,6 +57,7 @@ const CHAT_TIME = 5000;
 export type Connection = {
   send: (view: RoomView) => void;
   chat: (messages: ChatMessage[]) => void;
+  signal: (from: number, description: VoiceDescription) => void;
   replaced: () => void;
 };
 
@@ -69,6 +72,7 @@ type Seat = {
   hasLeft: boolean;
   /** When this player wrote the last messages. */
   saidAt: number[];
+  voiceId: number | null;
 };
 
 export class RoomError extends Error {
@@ -87,6 +91,7 @@ export class Room {
   private game: GameState | null = null;
   private lastRoll: Dice | null = null;
   private chat: ChatMessage[] = [];
+  private lastVoiceId = 0;
   private timer: NodeJS.Timeout | undefined;
   /** When the player who has to act now got the turn. */
   private waitsSince = Date.now();
@@ -104,7 +109,7 @@ export class Room {
     const isTaken = this.seats.some((seat) => seat.name.toLowerCase() === name.toLowerCase());
     if (isTaken) throw new RoomError("nameTaken");
     const token = randomBytes(24).toString("base64url");
-    this.seats.push({ name, token, connection, lostAt: 0, hasClosed: false, hasLeft: false, saidAt: [] });
+    this.seats.push({ name, token, connection, lostAt: 0, hasClosed: false, hasLeft: false, saidAt: [], voiceId: null });
     connection.chat(this.chat);
     this.update();
     return token;
@@ -122,6 +127,8 @@ export class Room {
     const old = seat.connection;
     seat.connection = connection;
     seat.hasClosed = false;
+    // The voice went from browser to browser, and this may be another one.
+    seat.voiceId = null;
     old?.replaced();
     connection.chat(this.chat);
     this.update();
@@ -131,6 +138,7 @@ export class Room {
     const seat = this.seats.find((s) => s.connection === connection);
     if (!seat) return;
     seat.connection = null;
+    seat.voiceId = null;
     seat.lostAt = Date.now();
     seat.hasClosed = hasClosed;
     if (!this.hasConnections()) this.emptySince = Date.now();
@@ -140,6 +148,7 @@ export class Room {
   setPublic(connection: Connection, isPublic: boolean) {
     if (this.findSeat(connection) !== this.host) throw new RoomError("notHost");
     this.isPublic = isPublic;
+    if (isPublic) for (const seat of this.seats) seat.voiceId = null;
     this.update();
   }
 
@@ -176,6 +185,28 @@ export class Room {
     const message = { id: (this.chat.at(-1)?.id ?? 0) + 1, name: seat.name, text };
     this.chat = [...this.chat, message].slice(-CHAT_LIMIT);
     for (const other of this.seats) other.connection?.chat([message]);
+  }
+
+  /** Browsers that talk to each other learn each other's address, so strangers may not. */
+  joinVoice(connection: Connection) {
+    const seat = this.seats[this.findSeat(connection)]!;
+    if (this.isPublic) throw new RoomError("voiceIsPrivate");
+    const others = this.seats.filter((other) => other !== seat && other.voiceId !== null);
+    if (others.length >= MAX_VOICES) throw new RoomError("voiceFull");
+    seat.voiceId = ++this.lastVoiceId;
+    this.update();
+  }
+
+  leaveVoice(connection: Connection) {
+    this.seats[this.findSeat(connection)]!.voiceId = null;
+    this.update();
+  }
+
+  /** Somebody who has just left the voice chat is no error. */
+  signal(connection: Connection, to: number, description: VoiceDescription) {
+    const from = this.seats[this.findSeat(connection)]!.voiceId;
+    if (from === null) throw new RoomError("badRequest");
+    this.seats.find((seat) => seat.voiceId === to)?.connection?.signal(from, description);
   }
 
   leave(connection: Connection) {
@@ -231,6 +262,7 @@ export class Room {
     }
     // The seats are the players of the game, so an empty one stays.
     seat.hasLeft = true;
+    seat.voiceId = null;
     seat.connection = null;
     const isPlaying = this.game.phase !== "over" && !this.game.players[id]!.isBankrupt;
     if (isPlaying) this.change(leaveGame(this.game, id));
@@ -290,10 +322,11 @@ export class Room {
       seat,
       host: this.host,
       isPublic: this.isPublic,
-      players: this.seats.map(({ name, connection, hasLeft }) => ({
+      players: this.seats.map(({ name, connection, hasLeft, voiceId }) => ({
         name,
         isConnected: connection !== null,
         hasLeft,
+        voiceId,
       })),
       game: this.game && { ...this.game, decks: { fortune: [], treasury: [] } },
       roll: this.lastRoll,

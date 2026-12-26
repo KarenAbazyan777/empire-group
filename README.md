@@ -4,7 +4,7 @@ A property trading board game for 2–8 players in the browser: buy cities, buil
 
 **[Play it here](https://play-empiregroup.vercel.app/)**
 
-> **Status:** the full game works on **one device** and **online**. Voice chat is the next step, see [Roadmap](#roadmap). The online server runs on a free plan and sleeps when nobody plays, so the first connection can take about a minute.
+> **Status:** the full game works on **one device** and **online**. Accounts are the next step, see [Roadmap](#roadmap). The online server runs on a free plan and sleeps when nobody plays, so the first connection can take about a minute.
 
 ![The game on a laptop](docs/laptop.png)
 
@@ -15,6 +15,7 @@ A property trading board game for 2–8 players in the browser: buy cities, buil
 - **Complete rules:** buying, auctions, rent, houses and hotels with a limited supply, mortgages, trades with an offer and an answer, jail, 32 cards, debts and bankruptcy.
 - **Online rooms** for 2–8 players: private ones by link or code, public ones in a searchable list, and a quick game that finds a free seat with one click.
 - **Text chat** in every online room, before and during the game. Anybody can mute a player for themselves.
+- **Voice chat** for up to 6 players in private rooms, straight from browser to browser with WebRTC.
 - **Nobody waits forever online:** a turn has a time limit, a reload or a lost connection brings you back to your seat, and a player who stays away is taken out of the game.
 - **3D dice and pieces** made with CSS transforms and SVG, without a 3D library. Reduced motion is respected.
 - **Sound effects** made in code with the Web Audio API, without audio files, and a button to mute them.
@@ -24,7 +25,7 @@ A property trading board game for 2–8 players in the browser: buy cities, buil
 
 ## Tech stack
 
-TypeScript · Next.js 16 · React 19 · Tailwind CSS 4 · Zustand · Node.js · Socket.IO · Zod · Vitest · pnpm workspaces
+TypeScript · Next.js 16 · React 19 · Tailwind CSS 4 · Zustand · Node.js · Socket.IO · WebRTC · Zod · Vitest · pnpm workspaces
 
 ## How it is built
 
@@ -69,6 +70,7 @@ The site is on Vercel (root directory `apps/web`), the server on Render ([render
 | --- | --- | --- |
 | `NEXT_PUBLIC_SERVER_URL` | site | the address of the server; without it the online game is hidden |
 | `WEB_ORIGINS` | server | the addresses of the site, separated by commas |
+| `TURN_URL` | server | optional and secret: an address that returns a list of TURN servers (Metered Open Relay), which carry the voice through networks that block direct connections |
 
 ## Differences from the classic rules
 
@@ -87,7 +89,7 @@ I used AI (Claude Code) as a tool while building this project, including for wri
 - [x] Local game, three languages, 3D dice
 - [x] Online rooms
 - [x] Text chat
-- [ ] Voice chat
+- [x] Voice chat
 - [ ] Accounts
 
 ---

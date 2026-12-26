@@ -42,6 +42,8 @@ const onlineErrors: Record<OnlineErrorCode, string> = {
   notHost: "Only the host can start the game.",
   needMorePlayers: "At least 2 players are needed.",
   notYourTurn: "It is not your turn.",
+  voiceFull: "Six players talk already.",
+  voiceIsPrivate: "The voice chat is only for private rooms.",
   noConnection: "The server does not answer. Try again.",
 };
 
@@ -173,6 +175,12 @@ export const en = {
     send: "Send",
     mute: "Mute",
     unmute: "Unmute",
+    joinVoice: "Join the voice chat",
+    micOff: "Turn the microphone off",
+    micOn: "Turn the microphone on",
+    leaveVoice: "Leave the voice chat",
+    noMicrophone: "Allow the microphone in the browser and try again.",
+    voiceBlocked: "Your network does not let the voice through. The text chat still works.",
     noMessages: "No messages yet. Say hello!",
     errors: onlineErrors,
   },

@@ -10,6 +10,7 @@ import { Button } from "./button";
 import { Chat, UnreadBadge } from "./chat";
 import { Piece } from "./pieces";
 import { PIECE_COLORS } from "./player-colors";
+import { VoiceControls, VoiceMark } from "./voice";
 
 type LobbyProps = { room: Pick<RoomView, "code" | "seat" | "host" | "players" | "isPublic"> };
 
@@ -43,6 +44,7 @@ export function Lobby({ room }: LobbyProps) {
           <span className="phone-flat:sr-only">{t.online.code}</span>{" "}
           <b className="text-xl tracking-widest text-accent select-all phone-flat:text-base">{room.code}</b>
         </p>
+        <VoiceControls className="ml-auto h-7" />
         <Button variant="secondary" onClick={() => void share()}>
           {isCopied ? t.online.copied : t.online.share}
         </Button>
@@ -61,6 +63,7 @@ export function Lobby({ room }: LobbyProps) {
                   <Piece color={PIECE_COLORS[seat]!} />
                 </span>
                 <span className="truncate font-semibold">{player.name}</span>
+                <VoiceMark seat={seat} />
               </li>
             ))}
           </ul>
