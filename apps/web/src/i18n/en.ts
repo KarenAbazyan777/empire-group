@@ -167,6 +167,13 @@ export const en = {
     away: "No connection",
     lost: "Connection lost. Trying again…",
     playAgain: "Play again",
+    chat: "Chat",
+    players: "Players",
+    message: "Message",
+    send: "Send",
+    mute: "Mute",
+    unmute: "Unmute",
+    noMessages: "No messages yet. Say hello!",
     errors: onlineErrors,
   },
   panel: {

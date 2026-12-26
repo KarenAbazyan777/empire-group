@@ -1,5 +1,5 @@
 import { getActor, getIdleAction, rollDice, type GameState } from "@empire/game";
-import type { ClientEvents, OnlineAction, Reply, RoomView, ServerEvents, Ticket } from "@empire/protocol";
+import type { ChatMessage, ClientEvents, OnlineAction, Reply, RoomView, ServerEvents, Ticket } from "@empire/protocol";
 import type { AddressInfo } from "node:net";
 import { io, type Socket } from "socket.io-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -196,7 +196,7 @@ describe("an online game", () => {
     expect(await again.socket.emitWithAck("resumeRoom", { ...tickets[1]!, isSameTab: true })).toEqual({ isOk: true });
     await vi.waitFor(() => expect(last(again)).toMatchObject({ seat: 1 }));
     expect(game(again).players).toHaveLength(2);
-    expect(last(players[0]!).players[1]!.isConnected).toBe(true);
+    await vi.waitFor(() => expect(last(players[0]!).players[1]!.isConnected).toBe(true));
   });
 
   it("keeps one browser tab per seat", async () => {
@@ -323,5 +323,44 @@ describe("a room before the game", () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(await getRooms(url)).toBe(2);
     expect(players[0]!.wasReplaced).toBe(false);
+  });
+});
+
+describe("the chat", () => {
+  const listen = (player: Player) => {
+    const heard: ChatMessage[] = [];
+    player.socket.on("chat", (messages) => heard.push(...messages));
+    return heard;
+  };
+
+  it("brings a message to everybody in the room, and to nobody else", async () => {
+    const url = await startServer();
+    const { players } = await openTable(url, ["Anna", "David"]);
+    const { players: strangers } = await openTable(url, ["Leo"]);
+    const [anna, david, leo] = [...players, ...strangers].map(listen);
+    expect(await players[0]!.socket.emitWithAck("say", "  Hello\n\n all ")).toEqual({ isOk: true });
+    await vi.waitFor(() => expect(david).toEqual([{ id: 1, name: "Anna", text: "Hello all" }]));
+    expect(anna).toEqual(david);
+    expect(leo).toEqual([]);
+  });
+
+  it("shows the last messages to somebody who comes later", async () => {
+    const url = await startServer();
+    const { players, tickets } = await openTable(url, ["Anna"]);
+    await players[0]!.socket.emitWithAck("say", "Hello");
+    const david = connect(url);
+    const heard = listen(david);
+    await david.socket.emitWithAck("joinRoom", { code: tickets[0]!.code, name: "David" });
+    await vi.waitFor(() => expect(heard.map(({ text }) => text)).toEqual(["Hello"]));
+  });
+
+  it("refuses empty and long messages, a flood, and people without a room", async () => {
+    const url = await startServer();
+    const { socket } = (await openTable(url, ["Anna"])).players[0]!;
+    expect(await connect(url).socket.emitWithAck("say", "Hello")).toMatchObject({ error: "roomNotFound" });
+    expect(await socket.emitWithAck("say", " \n ")).toMatchObject({ error: "badRequest" });
+    expect(await socket.emitWithAck("say", "a".repeat(201))).toMatchObject({ error: "badRequest" });
+    for (let i = 0; i < 5; i++) expect(await socket.emitWithAck("say", `${i}`)).toEqual({ isOk: true });
+    expect(await socket.emitWithAck("say", "more")).toMatchObject({ error: "tooManyRequests" });
   });
 });

@@ -1,6 +1,7 @@
 import { GameError } from "@empire/game";
 import {
   CODE_LENGTH,
+  chatText,
   createRequest,
   joinRequest,
   listRequest,
@@ -114,6 +115,7 @@ export function createGameServer({
 
     const connection: Connection = {
       send: (view) => socket.emit("room", view),
+      chat: (messages) => socket.emit("chat", messages),
       replaced: () => {
         room = null;
         socket.emit("replaced");
@@ -214,6 +216,13 @@ export function createGameServer({
     socket.on("act", (action, ack) =>
       answer(ack, () => {
         getRoom().act(connection, onlineAction.parse(action));
+        return {};
+      }),
+    );
+
+    socket.on("say", (text, ack) =>
+      answer(ack, () => {
+        getRoom().say(connection, chatText.parse(text));
         return {};
       }),
     );

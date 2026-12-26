@@ -8,7 +8,7 @@ afterEach(() => room.close());
 
 function open(): Connection & { view: () => RoomView } {
   let last: RoomView;
-  return { send: (view) => (last = view), replaced: () => {}, view: () => last };
+  return { send: (view) => (last = view), chat: () => {}, replaced: () => {}, view: () => last };
 }
 
 it("starts the next game without those who have gone", () => {

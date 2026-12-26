@@ -4,7 +4,7 @@ A property trading board game for 2–8 players in the browser: buy cities, buil
 
 **[Play it here](https://play-empiregroup.vercel.app/)**
 
-> **Status:** the full game works on **one device** and **online**. Chat is the next step, see [Roadmap](#roadmap). The online server runs on a free plan and sleeps when nobody plays, so the first connection can take about a minute.
+> **Status:** the full game works on **one device** and **online**. Voice chat is the next step, see [Roadmap](#roadmap). The online server runs on a free plan and sleeps when nobody plays, so the first connection can take about a minute.
 
 ![The game on a laptop](docs/laptop.png)
 
@@ -14,6 +14,7 @@ A property trading board game for 2–8 players in the browser: buy cities, buil
 
 - **Complete rules:** buying, auctions, rent, houses and hotels with a limited supply, mortgages, trades with an offer and an answer, jail, 32 cards, debts and bankruptcy.
 - **Online rooms** for 2–8 players: private ones by link or code, public ones in a searchable list, and a quick game that finds a free seat with one click.
+- **Text chat** in every online room, before and during the game. Anybody can mute a player for themselves.
 - **Nobody waits forever online:** a turn has a time limit, a reload or a lost connection brings you back to your seat, and a player who stays away is taken out of the game.
 - **3D dice and pieces** made with CSS transforms and SVG, without a 3D library. Reduced motion is respected.
 - **Sound effects** made in code with the Web Audio API, without audio files, and a button to mute them.
@@ -85,7 +86,7 @@ I used AI (Claude Code) as a tool while building this project, including for wri
 - [x] Board, rules and tests
 - [x] Local game, three languages, 3D dice
 - [x] Online rooms
-- [ ] Text chat
+- [x] Text chat
 - [ ] Voice chat
 - [ ] Accounts
 

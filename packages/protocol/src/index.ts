@@ -1,6 +1,6 @@
 import type { Action, Dice, ErrorCode, GameState } from "@empire/game";
 import { z } from "zod";
-import { CODE_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS } from "./limits";
+import { CODE_LENGTH, MAX_MESSAGE_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS } from "./limits";
 
 /** What the web app and the server say to each other. */
 
@@ -45,6 +45,12 @@ export const onlineAction: z.ZodType<OnlineAction> = z.discriminatedUnion("type"
 const name = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 const code = z.string().trim().toUpperCase().length(CODE_LENGTH);
 
+/** One line, so that nobody can push the others out of the window with empty lines. */
+export const chatText = z
+  .string()
+  .max(MAX_MESSAGE_LENGTH)
+  .transform((text) => text.replace(/\s+/g, " ").trim())
+  .pipe(z.string().min(1));
 export const listRequest = z.strictObject({ search: z.string().max(MAX_NAME_LENGTH) });
 export const resumeRequest = z.strictObject({
   code,
@@ -98,6 +104,9 @@ export type RoomView = {
   secondsLeft: number | null;
 };
 
+/** The number grows by one with every message in the room. */
+export type ChatMessage = { id: number; name: string; text: string };
+
 /** A public room that waits for players. */
 export type OpenRoom = { code: string; host: string; players: number };
 
@@ -119,11 +128,14 @@ export type ClientEvents = {
   setPublic: (isPublic: boolean, ack: Ack) => void;
   startGame: (ack: Ack) => void;
   act: (action: OnlineAction, ack: Ack) => void;
+  say: (text: string, ack: Ack) => void;
   leaveRoom: (ack: Ack) => void;
 };
 
 export type ServerEvents = {
   room: (view: RoomView) => void;
+  /** A new message, or the last ones for somebody who has just come. */
+  chat: (messages: ChatMessage[]) => void;
   /** The same seat was opened somewhere else. */
   replaced: () => void;
 };

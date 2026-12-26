@@ -1,5 +1,6 @@
 import type { ErrorCode } from "@empire/game";
 import type {
+  ChatMessage,
   ClientEvents,
   OnlineErrorCode,
   RoomList,
@@ -18,10 +19,12 @@ export const SERVER_URL =
   (process.env.NODE_ENV === "development" ? "http://localhost:4000" : "");
 
 const TICKET_KEY = "empire-group-room";
+const MUTED_KEY = "empire-group-muted";
 /** A free server falls asleep and needs about a minute to wake up. */
 const WAKE_TIME = 90_000;
 /** Milliseconds between two looks at the list of open games. */
 const LIST_EVERY = 3000;
+const CHAT_SHOWN = 200;
 
 type OnlineStore = {
   /** `joining` is on the way to a room, `lost` waits for the connection to come back. */
@@ -44,6 +47,15 @@ type OnlineStore = {
   setPublic: (isPublic: boolean) => Promise<void>;
   start: () => Promise<void>;
   leave: () => void;
+  chat: ChatMessage[];
+  /** The number of the last message that was on the screen. */
+  readId: number;
+  markRead: () => void;
+  /** The names of players whose messages this player does not want to see. Nobody else knows. */
+  muted: string[];
+  toggleMuted: (name: string) => void;
+  /** Returns the error, if there was one. */
+  say: (text: string) => Promise<OnlineStore["error"]>;
   forgetInvite: () => void;
 };
 
@@ -52,6 +64,16 @@ function setLinkCode(code: string | null) {
   if (code) url.searchParams.set("room", code);
   else url.searchParams.delete("room");
   window.history.replaceState(null, "", url);
+}
+
+/** Only for this room and tab, so that a reload does not bring the messages back. */
+function readMuted(code: string): string[] {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(MUTED_KEY) ?? "null") as { code: string; names: string[] } | null;
+    return saved?.code === code ? saved.names : [];
+  } catch {
+    return [];
+  }
 }
 
 /** The seat in this room, or in any. Two tabs may hold two seats, so the tab's own ticket comes first. */
@@ -103,12 +125,20 @@ export const useOnlineStore = create<OnlineStore>()((set, get) => {
       const store = useGameStore.getState();
       if (store.online?.seat !== room.seat) store.goOnline({ seat: room.seat, send });
       set({
+        ...(!get().room && { muted: readMuted(room.code) }),
         room,
         status: "connected",
         error: null,
         deadline: secondsLeft === null ? null : Date.now() + secondsLeft * 1000,
       });
       useGameStore.getState().receive({ game, roll });
+    });
+    socket.on("chat", (messages) => {
+      const { chat } = get();
+      // After a lost connection the last messages come again.
+      const lastId = chat.at(-1)?.id ?? 0;
+      const fresh = messages.filter(({ id }) => id > lastId);
+      if (fresh.length > 0) set({ chat: [...chat, ...fresh].slice(-CHAT_SHOWN) });
     });
     socket.on("replaced", () => exit("seatTaken"));
     socket.on("connect", () => {
@@ -172,7 +202,7 @@ export const useOnlineStore = create<OnlineStore>()((set, get) => {
     isSending = false;
     socket?.disconnect();
     socket = null;
-    set({ status: "offline", room: null, deadline: null, error });
+    set({ status: "offline", room: null, deadline: null, error, chat: [], readId: 0, muted: [] });
     if (useGameStore.getState().online) useGameStore.getState().goOffline();
   }
 
@@ -195,6 +225,20 @@ export const useOnlineStore = create<OnlineStore>()((set, get) => {
       ticket = saved;
       set({ status: "joining" });
       void resume(saved, saved.isSameTab);
+    },
+    chat: [],
+    readId: 0,
+    markRead: () => set(({ chat }) => ({ readId: chat.at(-1)?.id ?? 0 })),
+    muted: [],
+    toggleMuted: (name) => {
+      const { muted, room } = get();
+      const names = muted.includes(name) ? muted.filter((other) => other !== name) : [...muted, name];
+      sessionStorage.setItem(MUTED_KEY, JSON.stringify({ code: room?.code, names }));
+      set({ muted: names });
+    },
+    say: async (text) => {
+      const reply = await ask((s, ack) => s.emit("say", text, ack), 10_000);
+      return reply.isOk ? null : reply.error;
     },
     openRooms: null,
     watchRooms: (search) => {
@@ -244,3 +288,11 @@ export const useOnlineStore = create<OnlineStore>()((set, get) => {
     },
   };
 });
+
+/** How many messages of the others have not been on the screen yet. */
+export function useUnread() {
+  return useOnlineStore(({ chat, readId, room, muted }) => {
+    const ownName = room?.players[room.seat]?.name;
+    return chat.filter(({ id, name }) => id > readId && name !== ownName && !muted.includes(name)).length;
+  });
+}

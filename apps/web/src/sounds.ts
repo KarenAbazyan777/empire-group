@@ -48,6 +48,7 @@ const SOUNDS = {
   build: [...knock(0, 0.5), ...knock(0.16, 0.5), ...knock(0.32, 0.6)],
   auction: [...knock(0, 0.6), ...knock(0.22, 0.6)],
   bid: melody([700], 0, 0.1, 0.18),
+  message: melody([1175, 1568], 0.07, 0.12, 0.1),
   turn: melody([587, 784], 0.1, 0.18, 0.12),
   jail: [
     { at: 0, duration: 0.3, volume: 0.4, pitch: 900 },

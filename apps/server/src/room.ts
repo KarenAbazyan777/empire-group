@@ -12,6 +12,7 @@ import {
 } from "@empire/game";
 import {
   MAX_PLAYERS,
+  type ChatMessage,
   type OnlineAction,
   type OnlineErrorCode,
   type OpenRoom,
@@ -44,9 +45,16 @@ export const DEFAULT_TIMES: Times = {
   empty: 15 * 60_000,
 };
 
+/** Somebody who comes later or reloads the page still sees this many messages. */
+const CHAT_LIMIT = 50;
+/** At most this many messages of one player in this time. */
+const CHAT_BURST = 5;
+const CHAT_TIME = 5000;
+
 /** The way to one browser. The room does not know about sockets. */
 export type Connection = {
   send: (view: RoomView) => void;
+  chat: (messages: ChatMessage[]) => void;
   replaced: () => void;
 };
 
@@ -59,6 +67,8 @@ type Seat = {
   /** The page was closed or reloaded. Otherwise the phone may only be asleep. */
   hasClosed: boolean;
   hasLeft: boolean;
+  /** When this player wrote the last messages. */
+  saidAt: number[];
 };
 
 export class RoomError extends Error {
@@ -76,6 +86,7 @@ export class Room {
   private host = 0;
   private game: GameState | null = null;
   private lastRoll: Dice | null = null;
+  private chat: ChatMessage[] = [];
   private timer: NodeJS.Timeout | undefined;
   /** When the player who has to act now got the turn. */
   private waitsSince = Date.now();
@@ -93,7 +104,8 @@ export class Room {
     const isTaken = this.seats.some((seat) => seat.name.toLowerCase() === name.toLowerCase());
     if (isTaken) throw new RoomError("nameTaken");
     const token = randomBytes(24).toString("base64url");
-    this.seats.push({ name, token, connection, lostAt: 0, hasClosed: false, hasLeft: false });
+    this.seats.push({ name, token, connection, lostAt: 0, hasClosed: false, hasLeft: false, saidAt: [] });
+    connection.chat(this.chat);
     this.update();
     return token;
   }
@@ -111,6 +123,7 @@ export class Room {
     seat.connection = connection;
     seat.hasClosed = false;
     old?.replaced();
+    connection.chat(this.chat);
     this.update();
   }
 
@@ -153,6 +166,16 @@ export class Room {
     if (this.game.phase !== "over" && this.findSeat(connection) !== getActor(this.game))
       throw new RoomError("notYourTurn");
     this.play(action.type === "roll" ? { type: "roll", dice: rollDice(secureRandom) } : action);
+  }
+
+  say(connection: Connection, text: string) {
+    const seat = this.seats[this.findSeat(connection)]!;
+    seat.saidAt = seat.saidAt.filter((time) => Date.now() - time < CHAT_TIME);
+    if (seat.saidAt.length >= CHAT_BURST) throw new RoomError("tooManyRequests");
+    seat.saidAt.push(Date.now());
+    const message = { id: (this.chat.at(-1)?.id ?? 0) + 1, name: seat.name, text };
+    this.chat = [...this.chat, message].slice(-CHAT_LIMIT);
+    for (const other of this.seats) other.connection?.chat([message]);
   }
 
   leave(connection: Connection) {
