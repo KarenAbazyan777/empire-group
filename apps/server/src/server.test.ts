@@ -75,6 +75,95 @@ async function startGame(url: string, names: string[]) {
   return { ...table, actor, other };
 }
 
+/** A database that only remembers rooms and results. */
+function createStore(rooms: Map<string, unknown>, results: GameResult[] = []): Accounts {
+  return {
+    identify: async () => null,
+    save: async (result) => void results.push(result),
+    saveRooms: async (list) => list.forEach(({ code, data }) => rooms.set(code, JSON.parse(JSON.stringify(data)))),
+    takeRoom: async (code) => {
+      const data = rooms.get(code) ?? null;
+      rooms.delete(code);
+      return data;
+    },
+    close: async () => {},
+  };
+}
+
+/** Plays carefully for one person until the game has seen this many rolls. */
+async function playUntil(player: Player, rolls: number) {
+  let done = 0;
+  player.socket.on("room", (view) => void (view.roll && done++));
+  while (done < rolls && game(player).phase !== "over") {
+    if (getActor(game(player)) === last(player).seat) {
+      const idle = getIdleAction(game(player), rollDice());
+      await player.socket.emitWithAck("act", idle.type === "roll" ? { type: "roll" } : idle);
+    }
+    // The server allows only so many messages in a second.
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  }
+}
+
+describe("a computer player", () => {
+  it("is added and removed by the host only, before the game", async () => {
+    const { players } = await openTable(await startServer(), ["Anna", "David"]);
+    const [anna, david] = players.map(({ socket }) => socket) as [Player["socket"], Player["socket"]];
+    expect(await david.emitWithAck("addBot", "Bot 1")).toMatchObject({ error: "notHost" });
+    expect(await anna.emitWithAck("addBot", "david")).toMatchObject({ error: "nameTaken" });
+    expect(await anna.emitWithAck("addBot", "Bot 1")).toEqual({ isOk: true });
+    await vi.waitFor(() => expect(last(players[1]!).players[2]).toMatchObject({ name: "Bot 1", isBot: true, isConnected: true }));
+    expect(await anna.emitWithAck("removeBot", 1)).toMatchObject({ error: "badRequest" });
+    expect(await anna.emitWithAck("removeBot", 2)).toEqual({ isOk: true });
+    await anna.emitWithAck("startGame");
+    expect(await anna.emitWithAck("addBot", "Bot 1")).toMatchObject({ error: "alreadyStarted" });
+  });
+
+  it("plays its own turns, without a clock", async () => {
+    const { players } = await openTable(await startServer({ bot: 1, animation: 0 }), ["Anna"]);
+    const [anna] = players as [Player];
+    await anna.socket.emitWithAck("addBot", "Bot 1");
+    expect(await anna.socket.emitWithAck("startGame")).toEqual({ isOk: true });
+    await playUntil(anna, 8);
+    const rolled = game(anna).log.filter((event) => event.type === "rolled" && event.player === 1);
+    expect(rolled.length).toBeGreaterThan(1);
+    const botViews = anna.views.filter(({ game }) => game && game.phase !== "over" && getActor(game) === 1);
+    expect(botViews.every(({ secondsLeft }) => secondsLeft === null)).toBe(true);
+  });
+});
+
+describe("a restart of the server", () => {
+  it("keeps the game, the seats and the ticket", async () => {
+    const rooms = new Map<string, unknown>();
+    const first = createGameServer({ origins: [ORIGIN], accounts: createStore(rooms) });
+    await new Promise<void>((resolve) => first.http.listen(0, resolve));
+    const url = `http://localhost:${(first.http.address() as AddressInfo).port}`;
+    const { players, tickets, actor } = await startGame(url, ["Anna", "David"]);
+    await actor.socket.emitWithAck("act", { type: "roll" });
+    await players[0]!.socket.emitWithAck("say", "Hello");
+    await vi.waitFor(() => expect(last(players[0]!).roll).not.toBeNull());
+    const before = game(players[0]!);
+    await first.close();
+    expect(rooms.size).toBe(1);
+
+    const next = await startServer({}, undefined, createStore(rooms));
+    const back = tickets.map(() => connect(next));
+    const messages: ChatMessage[] = [];
+    back[0]!.socket.on("chat", (list) => messages.push(...list));
+    // Both ask at the same time, and still meet in one room.
+    const replies = await Promise.all(
+      back.map(({ socket }, i) => socket.emitWithAck("resumeRoom", { ...tickets[i]!, isSameTab: true })),
+    );
+    expect(replies).toEqual([{ isOk: true }, { isOk: true }]);
+    await vi.waitFor(() => expect(last(back[0]!).players.every(({ isConnected }) => isConnected)).toBe(true));
+    expect(game(back[0]!)).toEqual(before);
+    expect(last(back[1]!).seat).toBe(1);
+    // The browsers know the first message, and the next one must be newer.
+    await back[1]!.socket.emitWithAck("say", "Here again");
+    await vi.waitFor(() => expect(messages.map(({ id }) => id)).toEqual([2]));
+    expect(await connect(next).socket.emitWithAck("joinRoom", { code: "ZZZZZ", name: "Leo" })).toMatchObject({ error: "roomNotFound" });
+  });
+});
+
 describe("a room", () => {
   it("shows everybody who has joined", async () => {
     const { players } = await openTable(await startServer(), ["Anna", "David"]);
@@ -414,6 +503,8 @@ describe("a player with an account", () => {
     const accounts: Accounts = {
       identify: async (token) => (token.startsWith("token-of-") ? token.slice(9) : null),
       save: async (result) => void saved.push(result),
+      saveRooms: async () => {},
+      takeRoom: async () => null,
       close: async () => {},
     };
     const url = await startServer({}, undefined, accounts);
@@ -450,6 +541,18 @@ describe("a player with an account", () => {
       { name: "P0", userId: "anna" },
       { name: "P1", userId: null },
     ]);
+  });
+
+  it("is not remembered for a game against the computer alone", async () => {
+    const saved: GameResult[] = [];
+    const accounts = createStore(new Map(), saved);
+    const url = await startServer({ bot: 1, animation: 0 }, undefined, accounts);
+    const { players } = await openTable(url, ["Anna"]);
+    await players[0]!.socket.emitWithAck("addBot", "Bot 1");
+    await players[0]!.socket.emitWithAck("startGame");
+    await playUntil(players[0]!, 12);
+    await players[0]!.socket.emitWithAck("leaveRoom");
+    expect(saved).toEqual([]);
   });
 
   it("cannot win against the own account, or without playing", async () => {

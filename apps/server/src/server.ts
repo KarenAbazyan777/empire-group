@@ -6,6 +6,7 @@ import {
   joinRequest,
   listRequest,
   onlineAction,
+  playerName,
   quickRequest,
   resumeRequest,
   signalRequest,
@@ -19,6 +20,7 @@ import { randomInt } from "node:crypto";
 import { createServer } from "node:http";
 import { Server, type DefaultEventsMap } from "socket.io";
 import { ZodError, z } from "zod";
+import { ROOM_LIFETIME } from "@empire/db";
 import type { Accounts } from "./accounts";
 import { createIceServers } from "./ice";
 import { DEFAULT_TIMES, Room, RoomError, type Connection, type Times } from "./room";
@@ -50,6 +52,10 @@ export function createGameServer({
   accounts,
 }: Options) {
   const rooms = new Map<string, Room>();
+  /** Rooms on their way from the database. Two players may ask for the same one. */
+  const waking = new Map<string, Promise<Room>>();
+  const startedAt = Date.now();
+  let isClosing = false;
 
   // Hosting services ask this address whether the server is alive.
   const http = createServer((_, response) => {
@@ -86,15 +92,35 @@ export function createGameServer({
     do {
       code = Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
     } while (rooms.has(code));
-    const room = new Room(code, isPublic, times, (result) => void accounts?.save(result));
+    const room = createRoom(code, isPublic);
     rooms.set(code, room);
     return room;
   }
 
-  function findRoom(code: string): Room {
-    const room = rooms.get(code);
-    if (!room) throw new RoomError("roomNotFound");
+  function createRoom(code: string, isPublic: boolean) {
+    return new Room(code, isPublic, times, (result) => void accounts?.save(result));
+  }
+
+  /** Brings back a room that the server before this one has saved. */
+  async function wakeRoom(code: string): Promise<Room> {
+    // Later there is nothing left to find, and the database may sleep.
+    const saved = Date.now() - startedAt < ROOM_LIFETIME ? await accounts?.takeRoom(code) : null;
+    const room = createRoom(code, false);
+    if (!saved || !room.restore(saved)) throw new RoomError("roomNotFound");
+    rooms.set(code, room);
     return room;
+  }
+
+  /** Uses a room at once when it is open here, and otherwise looks for it in the database. */
+  function withRoom<T>(code: string, use: (room: Room) => T): T | Promise<T> {
+    const room = rooms.get(code);
+    if (room) return use(room);
+    let work = waking.get(code);
+    if (!work) {
+      work = wakeRoom(code).finally(() => waking.delete(code));
+      waking.set(code, work);
+    }
+    return work.then(use);
   }
 
   /** Must come before the new seat, or a player could meet their own empty chair. */
@@ -119,7 +145,7 @@ export function createGameServer({
   /** Strangers gather in one room instead of waiting alone in many. */
   function joinAnyRoom(name: string, connection: Connection, userId: string | null) {
     for (const { code } of getOpenRooms()) {
-      const room = findRoom(code);
+      const room = rooms.get(code)!;
       try {
         return { room, token: room.join(name, connection, userId) };
       } catch (error) {
@@ -147,22 +173,28 @@ export function createGameServer({
     };
 
     /** Runs a request and turns every expected error into a reply. */
-    function answer<T extends object>(ack: unknown, run: () => T) {
+    function answer<T extends object>(ack: unknown, run: () => T | Promise<T>) {
       if (typeof ack !== "function") return;
       const reply = ack as (reply: Reply<T>) => void;
       const now = Math.floor(Date.now() / 1000);
       messages = now === second ? messages + 1 : 1;
       second = now;
-      try {
-        if (messages > MAX_MESSAGES) throw new RoomError("tooManyRequests");
-        reply({ isOk: true, ...run() });
-      } catch (error) {
+      const refuse = (error: unknown) => {
         if (error instanceof RoomError || error instanceof GameError)
           reply({ isOk: false, error: error.code });
         else {
           if (!(error instanceof ZodError)) console.error(error);
           reply({ isOk: false, error: "badRequest" });
         }
+      };
+      try {
+        if (isClosing) throw new RoomError("noConnection");
+        if (messages > MAX_MESSAGES) throw new RoomError("tooManyRequests");
+        const result = run();
+        if (result instanceof Promise) result.then((value) => reply({ isOk: true, ...value })).catch(refuse);
+        else reply({ isOk: true, ...result });
+      } catch (error) {
+        refuse(error);
       }
     }
 
@@ -173,6 +205,12 @@ export function createGameServer({
 
     function assertNoRoom() {
       if (room) throw new RoomError("badRequest");
+    }
+
+    /** Somebody may have gone while their room was on its way. */
+    function assertHere() {
+      assertNoRoom();
+      if (!socket.connected) throw new RoomError("noConnection");
     }
 
     socket.on("createRoom", (request, ack) =>
@@ -189,11 +227,13 @@ export function createGameServer({
       answer(ack, () => {
         assertNoRoom();
         const { code, name, previous } = joinRequest.parse(request);
-        const found = findRoom(code);
-        leavePrevious(previous);
-        const token = found.join(name, connection, socket.data.userId);
-        room = found;
-        return { ticket: { code, token } };
+        return withRoom(code, (found) => {
+          assertHere();
+          leavePrevious(previous);
+          const token = found.join(name, connection, socket.data.userId);
+          room = found;
+          return { ticket: { code, token } };
+        });
       }),
     );
 
@@ -201,10 +241,12 @@ export function createGameServer({
       answer(ack, () => {
         assertNoRoom();
         const { code, token, isSameTab } = resumeRequest.parse(request);
-        const found = findRoom(code);
-        found.resume(token, isSameTab, connection);
-        room = found;
-        return {};
+        return withRoom(code, (found) => {
+          assertHere();
+          found.resume(token, isSameTab, connection);
+          room = found;
+          return {};
+        });
       }),
     );
 
@@ -226,6 +268,20 @@ export function createGameServer({
     socket.on("setPublic", (isPublic, ack) =>
       answer(ack, () => {
         getRoom().setPublic(connection, z.boolean().parse(isPublic));
+        return {};
+      }),
+    );
+
+    socket.on("addBot", (name, ack) =>
+      answer(ack, () => {
+        getRoom().addBot(connection, playerName.parse(name));
+        return {};
+      }),
+    );
+
+    socket.on("removeBot", (seat, ack) =>
+      answer(ack, () => {
+        getRoom().removeBot(connection, z.number().int().parse(seat));
         return {};
       }),
     );
@@ -298,9 +354,15 @@ export function createGameServer({
   return {
     http,
     close: async () => {
+      isClosing = true;
       clearInterval(sweeper);
       ice.close();
       for (const room of rooms.values()) room.close();
+      // Before the players lose the connection, because then they ask the next server for the room.
+      const saved = [...rooms].map(([code, room]) => ({ code, data: room.save() }));
+      await accounts?.saveRooms(saved).catch((error: unknown) => {
+        console.error("The rooms were not saved:", error instanceof Error ? error.message : error);
+      });
       await io.close();
       await accounts?.close();
     },

@@ -3,12 +3,15 @@ import {
   applyAction,
   createGame,
   getActor,
+  getBotAction,
   getIdleAction,
+  getLiquidationValue,
   leaveGame,
   rollDice,
   type Action,
   type Dice,
   type GameState,
+  type Move,
 } from "@empire/game";
 import {
   MAX_PLAYERS,
@@ -31,6 +34,10 @@ export type Times = {
   quick: number;
   /** The same for a player without a connection. */
   absent: number;
+  /** Before every step of a computer player, so that people can follow. */
+  bot: number;
+  /** How much longer a computer player waits for the dice and the pieces, or 0 for not at all. */
+  animation: number;
   /** After this long a player who closed the page before the game loses the seat. A reload is faster. */
   closed: number;
   /** After this long without a connection a player is out. */
@@ -43,6 +50,8 @@ export const DEFAULT_TIMES: Times = {
   turn: 120_000,
   quick: 45_000,
   absent: 30_000,
+  bot: 1000,
+  animation: 1,
   closed: 15_000,
   leave: 5 * 60_000,
   empty: 15 * 60_000,
@@ -53,6 +62,14 @@ const CHAT_LIMIT = 50;
 /** At most this many messages of one player in this time. */
 const CHAT_BURST = 5;
 const CHAT_TIME = 5000;
+
+/** Milliseconds, a little more than the web app needs to show them. */
+const DICE_TIME = 1600;
+const STEP_TIME = 230;
+const CARD_TIME = 2300;
+
+/** Changes whenever older saved rooms cannot be read any more. */
+const SAVED_VERSION = 1;
 
 /** A game that ends sooner was not really played, and is not remembered. */
 const MIN_ROLLS = 10;
@@ -79,6 +96,23 @@ type Seat = {
   voiceId: number | null;
   /** The account of the player, or null for a guest. */
   userId: string | null;
+  /** The computer plays here. */
+  isBot: boolean;
+};
+
+type SavedSeat = Pick<Seat, "name" | "token" | "hasLeft" | "userId" | "isBot">;
+
+/** Everything that has to survive a restart of the server. The messages are not kept. */
+type SavedState = {
+  version: number;
+  isPublic: boolean;
+  host: number;
+  seats: SavedSeat[];
+  game: GameState | null;
+  lastMessageId: number;
+  startedAt: string;
+  rolls: number;
+  losers: number[];
 };
 
 export class RoomError extends Error {
@@ -90,6 +124,19 @@ export class RoomError extends Error {
 /** Unlike Math.random, nobody can work out the next number from earlier ones. */
 const secureRandom = () => randomInt(2 ** 32) / 2 ** 32;
 
+function createSeat(saved: SavedSeat, connection: Connection | null = null): Seat {
+  return { ...saved, connection, lostAt: Date.now(), hasClosed: false, saidAt: [], voiceId: null };
+}
+
+/** How long the web app needs to show a roll. */
+function getAnimationTime(moves: Move[]): number {
+  const steps = moves.map(({ from, to, direction }) =>
+    direction === "jump" ? 1 : ((direction === "forward" ? to - from : from - to) + 40) % 40,
+  );
+  const cards = Math.max(0, moves.length - 1);
+  return DICE_TIME + steps.reduce((sum, n) => sum + n * STEP_TIME, 0) + cards * CARD_TIME;
+}
+
 /** One table: the players, their connections and the game. */
 export class Room {
   private seats: Seat[] = [];
@@ -97,6 +144,7 @@ export class Room {
   private game: GameState | null = null;
   private lastRoll: Dice | null = null;
   private chat: ChatMessage[] = [];
+  private lastMessageId = 0;
   private lastVoiceId = 0;
   private startedAt = new Date();
   private rolls = 0;
@@ -105,6 +153,8 @@ export class Room {
   private timer: NodeJS.Timeout | undefined;
   /** When the player who has to act now got the turn. */
   private waitsSince = Date.now();
+  /** Until then the others still watch the last roll. */
+  private animation = 0;
   private emptySince = Date.now();
 
   constructor(
@@ -115,19 +165,32 @@ export class Room {
   ) {}
 
   join(name: string, connection: Connection, userId: string | null = null): string {
-    if (this.game) throw new RoomError("alreadyStarted");
-    if (this.seats.length >= MAX_PLAYERS) throw new RoomError("roomFull");
-    const isTaken = this.seats.some((seat) => seat.name.toLowerCase() === name.toLowerCase());
-    if (isTaken) throw new RoomError("nameTaken");
+    this.assertFree(name);
     // Nobody can win against the own account from a second tab.
     const isTwice = this.seats.some((seat) => seat.userId === userId);
     const token = randomBytes(24).toString("base64url");
-    this.seats.push({ name, token, connection, lostAt: 0, hasClosed: false, hasLeft: false, saidAt: [], voiceId: null,
-      userId: isTwice ? null : userId,
-    });
+    this.seats.push(
+      createSeat({ name, token, hasLeft: false, userId: isTwice ? null : userId, isBot: false }, connection),
+    );
     connection.chat(this.chat);
     this.update();
     return token;
+  }
+
+  /** The host fills the empty seats with computer players. */
+  addBot(connection: Connection, name: string) {
+    if (this.findSeat(connection) !== this.host) throw new RoomError("notHost");
+    this.assertFree(name);
+    const token = randomBytes(24).toString("base64url");
+    this.seats.push(createSeat({ name, token, hasLeft: false, userId: null, isBot: true }));
+    this.update();
+  }
+
+  removeBot(connection: Connection, id: number) {
+    if (this.findSeat(connection) !== this.host) throw new RoomError("notHost");
+    if (this.game) throw new RoomError("alreadyStarted");
+    if (!this.seats[id]?.isBot) throw new RoomError("badRequest");
+    this.remove(id);
   }
 
   resume(token: string, isSameTab: boolean, connection: Connection) {
@@ -171,14 +234,14 @@ export class Room {
   getListing(): OpenRoom | null {
     const isOpen = this.isPublic && !this.game && this.seats.length < MAX_PLAYERS;
     if (!isOpen || !this.hasConnections()) return null;
-    const players = this.seats.filter((seat) => seat.connection).length;
+    const players = this.seats.filter((seat) => seat.connection || seat.isBot).length;
     return { code: this.code, host: this.seats[this.host]!.name, players };
   }
 
   start(connection: Connection) {
     if (this.findSeat(connection) !== this.host) throw new RoomError("notHost");
     if (this.game && this.game.phase !== "over") throw new RoomError("alreadyStarted");
-    const present = this.seats.filter((seat) => seat.connection);
+    const present = this.seats.filter((seat) => seat.connection || seat.isBot);
     if (present.length < 2) throw new RoomError("needMorePlayers");
     this.seats = present;
     this.host = this.findSeat(connection);
@@ -200,7 +263,7 @@ export class Room {
     seat.saidAt = seat.saidAt.filter((time) => Date.now() - time < CHAT_TIME);
     if (seat.saidAt.length >= CHAT_BURST) throw new RoomError("tooManyRequests");
     seat.saidAt.push(Date.now());
-    const message = { id: (this.chat.at(-1)?.id ?? 0) + 1, name: seat.name, text };
+    const message = { id: ++this.lastMessageId, name: seat.name, text };
     this.chat = [...this.chat, message].slice(-CHAT_LIMIT);
     for (const other of this.seats) other.connection?.chat([message]);
   }
@@ -245,18 +308,55 @@ export class Room {
   /** Called now and then. Returns whether the room can be closed. */
   sweep(): boolean {
     const hasClosed = (seat: Seat) =>
-      !this.game && seat.hasClosed && !seat.connection && Date.now() - seat.lostAt >= this.times.closed;
+      !this.game && !seat.isBot && seat.hasClosed && !seat.connection && Date.now() - seat.lostAt >= this.times.closed;
     for (let id; (id = this.seats.findIndex(hasClosed)) >= 0; ) this.remove(id);
-    if (this.seats.every((seat) => seat.hasLeft)) return true;
+    if (this.seats.every((seat) => seat.hasLeft || seat.isBot)) return true;
     if (!this.hasConnections()) return Date.now() - this.emptySince >= this.times.empty;
     const isGone = (seat: Seat) =>
-      !seat.hasLeft && !seat.connection && Date.now() - seat.lostAt >= this.times.leave;
+      !seat.hasLeft && !seat.isBot && !seat.connection && Date.now() - seat.lostAt >= this.times.leave;
     for (let id; (id = this.seats.findIndex(isGone)) >= 0; ) this.remove(id);
     return false;
   }
 
   close() {
     clearTimeout(this.timer);
+  }
+
+  /** For the next server, when this one has to stop. */
+  save(): SavedState {
+    return {
+      version: SAVED_VERSION,
+      isPublic: this.isPublic,
+      host: this.host,
+      seats: this.seats.map(({ name, token, hasLeft, userId, isBot }) => ({ name, token, hasLeft, userId, isBot })),
+      game: this.game,
+      lastMessageId: this.lastMessageId,
+      startedAt: this.startedAt.toISOString(),
+      rolls: this.rolls,
+      losers: this.losers,
+    };
+  }
+
+  /** Continues a saved room. The players come back by themselves. */
+  restore(data: unknown): boolean {
+    const saved = data as SavedState;
+    if (saved.version !== SAVED_VERSION) return false;
+    this.isPublic = saved.isPublic;
+    this.host = saved.host;
+    this.seats = saved.seats.map((seat) => createSeat(seat));
+    this.game = saved.game;
+    this.lastMessageId = saved.lastMessageId;
+    this.startedAt = new Date(saved.startedAt);
+    this.rolls = saved.rolls;
+    this.losers = saved.losers;
+    return true;
+  }
+
+  private assertFree(name: string) {
+    if (this.game) throw new RoomError("alreadyStarted");
+    if (this.seats.length >= MAX_PLAYERS) throw new RoomError("roomFull");
+    const isTaken = this.seats.some((seat) => seat.name.toLowerCase() === name.toLowerCase());
+    if (isTaken) throw new RoomError("nameTaken");
   }
 
   private findSeat(connection: Connection): number {
@@ -285,6 +385,8 @@ export class Room {
     const isPlaying = this.game.phase !== "over" && !this.game.players[id]!.isBankrupt;
     if (isPlaying) this.change(leaveGame(this.game, id));
     else this.update();
+    // Only computer players are left, and nobody will see how it ends.
+    if (this.game.phase !== "over" && this.seats.every((other) => other.hasLeft || other.isBot)) this.tellResult();
   }
 
   private play(action: Action) {
@@ -300,15 +402,26 @@ export class Room {
     this.game = game;
     this.lastRoll = roll;
     this.waitsSince = Date.now();
+    this.animation = roll ? getAnimationTime(game.moves) * this.times.animation : 0;
     this.update();
     // Only the change itself is a roll, not the news about players after it.
     this.lastRoll = null;
-    if (hasEnded && this.rolls >= MIN_ROLLS) this.onEnd(this.getResult());
+    if (hasEnded) this.tellResult();
+  }
+
+  /** Games against the computer alone are practice, and are not remembered. */
+  private tellResult() {
+    const people = this.seats.filter((seat) => !seat.isBot).length;
+    if (people >= 2 && this.rolls >= MIN_ROLLS) this.onEnd(this.getResult());
   }
 
   private getResult(): GameResult {
-    const winner = this.seats.findIndex((_, id) => !this.losers.includes(id));
-    const order = [winner, ...[...this.losers].reverse()];
+    const game = this.game!;
+    // The winner, or several computer players when all the people have left.
+    const others = this.seats
+      .flatMap((_, id) => (this.losers.includes(id) ? [] : [id]))
+      .sort((a, b) => getLiquidationValue(game, b) - getLiquidationValue(game, a));
+    const order = [...others, ...[...this.losers].reverse()];
     return {
       startedAt: this.startedAt,
       endedAt: new Date(),
@@ -319,11 +432,16 @@ export class Room {
   /** Until when the player who has to act may think, or null when nobody waits. */
   private getDeadline(): number | null {
     if (!this.game || this.game.phase === "over" || !this.hasConnections()) return null;
-    const { turn, quick, absent } = this.times;
+    const { turn, quick, absent, bot } = this.times;
+    if (this.isBotsTurn()) return this.waitsSince + this.animation + bot;
     const isQuick = this.game.trade !== null || this.game.auction !== null;
     const time = isQuick ? quick : turn;
     const isAbsent = !this.seats[getActor(this.game)]!.connection;
     return this.waitsSince + (isAbsent ? Math.min(absent, time) : time);
+  }
+
+  private isBotsTurn() {
+    return this.game !== null && this.seats[getActor(this.game)]!.isBot;
   }
 
   /** Tells everybody, and plays for a player who takes too long. */
@@ -343,6 +461,16 @@ export class Room {
 
   private playForAbsent() {
     try {
+      if (this.isBotsTurn()) {
+        const action = getBotAction(this.game!);
+        this.play(action.type === "roll" ? { type: "roll", dice: rollDice(secureRandom) } : action);
+        return;
+      }
+    } catch (error) {
+      // Rather a careful move than a game that stands still.
+      console.error("The computer made a wrong move:", error);
+    }
+    try {
       this.play(getIdleAction(this.game!, rollDice(secureRandom)));
     } catch (error) {
       if (!(error instanceof GameError)) throw error;
@@ -356,15 +484,16 @@ export class Room {
       seat,
       host: this.host,
       isPublic: this.isPublic,
-      players: this.seats.map(({ name, connection, hasLeft, voiceId }) => ({
+      players: this.seats.map(({ name, connection, hasLeft, voiceId, isBot }) => ({
         name,
-        isConnected: connection !== null,
+        isBot,
+        isConnected: connection !== null || isBot,
         hasLeft,
         voiceId,
       })),
       game: this.game && { ...this.game, decks: { fortune: [], treasury: [] } },
       roll: this.lastRoll,
-      secondsLeft: timeLeft === null ? null : Math.ceil(timeLeft / 1000),
+      secondsLeft: timeLeft === null || this.isBotsTurn() ? null : Math.ceil(timeLeft / 1000),
     };
   }
 }

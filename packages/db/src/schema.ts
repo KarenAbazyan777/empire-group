@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { boolean, index, integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
 const createdAt = time("created_at").notNull().defaultNow();
@@ -109,6 +109,14 @@ export const gamePlayer = pgTable(
     index("game_player_user").on(table.userId),
   ],
 );
+
+// ---------- Online rooms, only while the game server restarts ----------
+
+export const room = pgTable("room", {
+  code: text("code").primaryKey(),
+  data: jsonb("data").notNull(),
+  savedAt: time("saved_at").notNull(),
+});
 
 export const gameRelations = relations(game, ({ many }) => ({ players: many(gamePlayer) }));
 export const gamePlayerRelations = relations(gamePlayer, ({ one }) => ({

@@ -1,4 +1,13 @@
-import { openDatabase, saveGame, schema, type Database, type GameResult } from "@empire/db";
+import {
+  openDatabase,
+  saveGame,
+  saveRooms,
+  schema,
+  takeRoom,
+  type Database,
+  type GameResult,
+  type SavedRoom,
+} from "@empire/db";
 import { createLocalJWKSet, errors, jwtVerify, type JWK } from "jose";
 
 /** Milliseconds. Wrong tokens must not keep the database busy. */
@@ -8,6 +17,9 @@ export type Accounts = {
   /** The account that the web app has signed this token for, or null. */
   identify: (token: string) => Promise<string | null>;
   save: (result: GameResult) => Promise<void>;
+  /** Rooms that wait in the database while the server restarts. */
+  saveRooms: (rooms: SavedRoom[]) => Promise<void>;
+  takeRoom: (code: string) => Promise<unknown>;
   close: () => Promise<void>;
 };
 
@@ -49,6 +61,8 @@ export function createAccounts(db: Database, origins: string[], close = async ()
       saveGame(db, result).catch((error: unknown) => {
         console.error("A game was not saved:", error instanceof Error ? error.message : error);
       }),
+    saveRooms: (rooms) => saveRooms(db, rooms),
+    takeRoom: (code) => takeRoom(db, code),
     close,
   };
 }

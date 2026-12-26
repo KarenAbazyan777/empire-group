@@ -48,6 +48,8 @@ type OnlineStore = {
   create: (name: string, isPublic: boolean) => Promise<void>;
   join: (code: string, name: string) => Promise<void>;
   setPublic: (isPublic: boolean) => Promise<void>;
+  addBot: (name: string) => Promise<void>;
+  removeBot: (seat: number) => Promise<void>;
   start: () => Promise<void>;
   leave: () => void;
   chat: ChatMessage[];
@@ -127,6 +129,12 @@ export const useOnlineStore = create<OnlineStore>()((set, get) => {
         resolve(reply);
       });
     });
+  }
+
+  /** For the buttons in the room: only an error needs an answer. */
+  async function tell(send: (socket: Socket<ServerEvents, ClientEvents>, ack: (reply: Reply) => void) => void) {
+    const reply = await ask(send, 10_000);
+    if (!reply.isOk) set({ error: reply.error });
   }
 
   function getSocket() {
@@ -284,14 +292,10 @@ export const useOnlineStore = create<OnlineStore>()((set, get) => {
       enter((s, ack) => s.emit("createRoom", { name, isPublic, previous: readTicket() }, ack)),
     join: (code, name) =>
       enter((s, ack) => s.emit("joinRoom", { code, name, previous: readTicket() }, ack)),
-    setPublic: async (isPublic) => {
-      const reply = await ask((s, ack) => s.emit("setPublic", isPublic, ack), 10_000);
-      if (!reply.isOk) set({ error: reply.error });
-    },
-    start: async () => {
-      const reply = await ask((s, ack) => s.emit("startGame", ack), 10_000);
-      if (!reply.isOk) set({ error: reply.error });
-    },
+    setPublic: (isPublic) => tell((s, ack) => s.emit("setPublic", isPublic, ack)),
+    addBot: (name) => tell((s, ack) => s.emit("addBot", name, ack)),
+    removeBot: (seat) => tell((s, ack) => s.emit("removeBot", seat, ack)),
+    start: () => tell((s, ack) => s.emit("startGame", ack)),
     leave: () => {
       const leaving = socket;
       // The connection is closed after the server has heard the goodbye.

@@ -15,12 +15,14 @@ A property trading board game for 2–8 players in the browser: buy cities, buil
 ## Features
 
 - **Complete rules:** buying, auctions, rent, houses and hotels with a limited supply, mortgages, trades with an offer and an answer, jail, 32 cards, debts and bankruptcy.
-- **Computer players** for a game alone or with friends on one device. They buy, bid, build and trade, and know only what is on the table.
+- **Computer players** for a game alone or with friends, on one device or in an online room. They buy, bid, build and trade, and know only what is on the table.
 - **Online rooms** for 2–8 players: private ones by link or code, public ones in a searchable list, and a quick game that finds a free seat with one click.
 - **Text chat** in every online room, before and during the game. Anybody can mute a player for themselves.
 - **Voice chat** for up to 6 players in private rooms, straight from browser to browser with WebRTC.
 - **Accounts are optional:** sign in with Google to keep the results of your online games and to appear among the best players, or play as a guest. An account can be deleted with one button.
 - **Nobody waits forever online:** a turn has a time limit, a reload or a lost connection brings you back to your seat, and a player who stays away is taken out of the game.
+- **An update of the server does not end the games:** the rooms wait in the database for the few seconds, and everybody comes back to the same seat.
+- **Can be installed** on a phone or a computer, with its own icon and window.
 - **3D dice and pieces** made with CSS transforms and SVG, without a 3D library. Reduced motion is respected.
 - **Sound effects** made in code with the Web Audio API, without audio files, and a button to mute them.
 - **Three languages:** English, Russian and Armenian, including the cards, the game log and the rules.
@@ -43,7 +45,7 @@ apps/web            the interface, Next.js
 
 - The rules are one pure function, `applyAction(state, action)`, which returns the next state or throws an error with a code. The dice are part of the action, so every game can be repeated exactly, and the online server runs the same code as the browser.
 - Online, the server decides everything: it throws the dice, checks whose turn it is and sends each player the new state, without the order of the cards. The browser only asks for a move.
-- Rooms live in the memory of the server, so a restart of the server ends the online games.
+- Rooms live in the memory of the server. When it has to stop, it saves them in the database, and the next server takes a room from there when its first player comes back. Without a database, or after a crash, the online games end.
 - The site signs players in and gives the browser a token for 15 minutes. The game server checks its signature and saves the result when a game ends, so a browser cannot report a win.
 - Nicknames are public, the name and email from Google never are.
 - The rules package contains no text for the player, only events and codes. The web app translates them.
@@ -105,9 +107,9 @@ I used AI (Claude Code) as a tool while building this project, including for wri
 - [x] Text chat
 - [x] Voice chat
 - [x] Accounts, results and best players
-- [x] Computer players on one device
-- [ ] Computer players in online rooms
-- [ ] Rooms that survive a restart of the server
+- [x] Computer players
+- [x] Rooms that survive an update of the server
+- [x] Installs like an app
 
 ---
 

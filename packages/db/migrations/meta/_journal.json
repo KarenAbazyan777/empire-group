@@ -8,6 +8,13 @@
       "when": 1798303021051,
       "tag": "0000_start",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798320068930,
+      "tag": "0001_rooms",
+      "breakpoints": true
     }
   ]
 }

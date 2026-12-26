@@ -42,7 +42,7 @@ export const onlineAction: z.ZodType<OnlineAction> = z.discriminatedUnion("type"
   z.strictObject({ type: z.literal("endTurn") }),
 ]);
 
-const name = z.string().trim().min(1).max(MAX_NAME_LENGTH);
+export const playerName = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 const code = z.string().trim().toUpperCase().length(CODE_LENGTH);
 
 /** One line, so that nobody can push the others out of the window with empty lines. */
@@ -67,9 +67,9 @@ export const resumeRequest = z.strictObject({
 
 /** The seat this browser had before. Whoever goes to another room gives it up. */
 const previous = resumeRequest.optional();
-export const createRequest = z.strictObject({ name, isPublic: z.boolean(), previous });
-export const quickRequest = z.strictObject({ name, previous });
-export const joinRequest = z.strictObject({ code, name, previous });
+export const createRequest = z.strictObject({ name: playerName, isPublic: z.boolean(), previous });
+export const quickRequest = z.strictObject({ name: playerName, previous });
+export const joinRequest = z.strictObject({ code, name: playerName, previous });
 
 // ---------- From the server ----------
 
@@ -95,6 +95,8 @@ export type Reply<T = object> =
 
 export type RoomPlayer = {
   name: string;
+  /** The computer plays this seat. */
+  isBot: boolean;
   isConnected: boolean;
   hasLeft: boolean;
   /** A new number every time the player joins the voice chat, or null outside of it. */
@@ -143,6 +145,9 @@ export type ClientEvents = {
   quickPlay: (request: z.input<typeof quickRequest>, ack: Ack<{ ticket: Ticket }>) => void;
   listRooms: (request: z.input<typeof listRequest>, ack: Ack<RoomList>) => void;
   setPublic: (isPublic: boolean, ack: Ack) => void;
+  /** Only the host, and only before the game. */
+  addBot: (name: string, ack: Ack) => void;
+  removeBot: (seat: number, ack: Ack) => void;
   startGame: (ack: Ack) => void;
   act: (action: OnlineAction, ack: Ack) => void;
   say: (text: string, ack: Ack) => void;

@@ -5,6 +5,7 @@ import * as schema from "./schema";
 
 export { schema };
 export * from "./games";
+export * from "./rooms";
 
 /** Any PostgreSQL: a real server, or the one inside the tests. */
 export type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
